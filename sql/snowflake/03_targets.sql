@@ -41,8 +41,9 @@ CREATE TABLE IF NOT EXISTS MEMBER_CURRENT (
     POST_CODE           NUMBER(5),
     DOB                 DATE,
     IS_ACTIVE           CHAR(1),
-    AGE                 NUMBER(3),
-    STALE_MEMBER        CHAR(1),
+    AGE                 NUMBER(3),      -- as of AS_OF_DATE; live value in 06_views.sql
+    STALE_MEMBER        CHAR(1),        -- as of AS_OF_DATE; live value in 06_views.sql
+    AS_OF_DATE          DATE,           -- the date AGE and STALE_MEMBER were calculated for
     SOURCE_FILE         VARCHAR        NOT NULL,
     SOURCE_ROW          NUMBER         NOT NULL,
     BUSINESS_DATE       DATE           NOT NULL,

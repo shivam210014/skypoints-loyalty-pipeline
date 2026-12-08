@@ -86,13 +86,10 @@ SELECT
     LEFT(MEMBER_NAME, 255), LEFT(MEMBER_ID, 18), ENROLL_DT, FLIGHT_DT,
     LEFT(UPPER(TIER_CODE), 5), LEFT(AGENT_NAME, 255), LEFT(STATE, 5), LEFT(COUNTRY, 5),
     ISO_CODE, TRY_TO_NUMBER(POST_CODE), DOB_DT, LEFT(UPPER(IS_ACTIVE), 1),
-    -- AGE: whole years, minus one if the birthday has not happened yet this year
-    DATEDIFF('year', DOB_DT, BUSINESS_DATE)
-        - IFF(TO_CHAR(BUSINESS_DATE, 'MMDD') < TO_CHAR(DOB_DT, 'MMDD'), 1, 0)  AS AGE,
-    -- STALE_MEMBER: more than 90 days since the last flight (NULL if never flown)
-    CASE WHEN FLIGHT_DT IS NULL THEN NULL
-         WHEN DATEDIFF('day', FLIGHT_DT, BUSINESS_DATE) > 90 THEN 'Y'
-         ELSE 'N' END                                                          AS STALE_MEMBER
+    -- Staging is the record of that day: derived columns as of the file's business date
+    -- (definitions in 05_functions.sql)
+    SKYPOINTS.CORE.MEMBER_AGE(DOB_DT, BUSINESS_DATE)    AS AGE,
+    SKYPOINTS.CORE.STALE_FLAG(FLIGHT_DT, BUSINESS_DATE) AS STALE_MEMBER
 FROM typed;
 -- LEFT() only keeps the insert from failing; over-long values are still quarantined,
 -- because 11_validate.sql checks lengths against RAW_MEMBER.
