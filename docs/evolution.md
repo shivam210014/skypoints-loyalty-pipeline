@@ -14,7 +14,7 @@ flowchart LR
     W4["<b>Wave 4</b><br/>Logic review:<br/>5 bugs fixed<br/>commits 43–47"]
     W5["<b>Wave 5</b><br/>Schema drift:<br/>extra / missing columns<br/>commits 48–50"]
     W6["<b>Wave 6</b><br/>Time-dependent columns:<br/>Age & Stale stay correct<br/>commits 52–55"]
-    W7["<b>Wave 7</b><br/>Daily automation:<br/>Airflow DAG<br/>commits 58–61"]
+    W7["<b>Wave 7</b><br/>Daily automation:<br/>Airflow DAG<br/>commits 58–63"]
 
     W1 --> W2
     W2 -- "re-read the brief:<br/>wrong input" --> W3
@@ -32,14 +32,14 @@ flowchart LR
 | 4 | Edge cases the rules did not cover | 5 logic errors fixed in Python and SQL | 50 |
 | 5 | Files whose header changes | Extra columns load, only missing mandatory columns reject a file | 54 |
 | 6 | Age and Stale_Member go out of date when stored | One definition, as-of date per layer, live views | 58 |
-| 7 | The SQL had to be run by hand, one date at a time | Airflow DAG: per-date runs, waits for files, quality gate, retries, backfills | 71 |
+| 7 | The SQL had to be run by hand, one date at a time | Airflow DAG: per-date runs, waits for files, quality gate, retries, backfills, 1-day lookback for late batches | 72 |
 
 ```mermaid
 xychart-beta
     title "Automated tests by wave"
     x-axis ["Wave 1", "Wave 2", "Wave 3", "Wave 4", "Wave 5", "Wave 6", "Wave 7"]
     y-axis "Tests" 0 --> 80
-    bar [1, 38, 45, 50, 54, 58, 71]
+    bar [1, 38, 45, 50, 54, 58, 72]
 ```
 
 ---
@@ -194,7 +194,7 @@ flowchart LR
 
 ---
 
-## Wave 7: Daily automation (commits 58–61)
+## Wave 7: Daily automation (commits 58–63)
 
 **Problem:** every daily SQL file started with a hand-edited `SET BUSINESS_DATE`, and the
 files had to be run by hand, in order. Nothing waited for files to arrive, retried a
@@ -217,6 +217,10 @@ flowchart LR
 - `max_active_runs=1` and `depends_on_past=True`: days run one at a time, in order, so
   "latest record wins" always sees them in sequence.
 - Every step is idempotent, so retries and backfills are safe.
+- **1-day lookback** (commit 62): testing several batches in one day showed that a batch
+  arriving after its day's run would wait for a manual rerun. Each transformation task
+  now runs for the previous business date and then the run date, so late batches are
+  picked up by the next run.
 - The DAG was loaded and its SQL rendered with real Airflow 2.10; CI tests the
   templating, and the DAG test runs wherever Airflow is installed.
 

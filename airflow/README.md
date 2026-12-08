@@ -15,8 +15,8 @@ load_staging ─► validate ─► route_members ─► redemptions ─► dq_g
 |---|---|---|
 | `copy_raw` | `09_copy_raw.sql`: loads new files from the stages (a catch-up if Snowpipe already did) | Snowflake error |
 | `wait_for_members`, `wait_for_redemptions` | Wait until the day's rows are in the raw tables; checks every 10 min | Nothing arrived after 6 hours |
-| `load_staging` … `redemptions` | One task per SQL file, 10 → 13 | Snowflake error |
-| `dq_gate` | Must-pass checks: no duplicate members, one country per member, country tables add up, raw = staging | Any check is false |
+| `load_staging` … `redemptions` | One task per SQL file, 10 → 13, each for yesterday then today | Snowflake error |
+| `dq_gate` | Must-pass checks: no duplicate members, one country per member, country tables add up, raw = staging for both dates | Any check is false |
 | `dq_report` | Runs `14_dq_checks.sql`; quarantine reasons and reports go to the task log | Snowflake error |
 
 ## How the date is passed
@@ -30,6 +30,22 @@ SET BUSINESS_DATE = '2024-01-15';
 `dags/skypoints_sql.py` replaces that line with `SET BUSINESS_DATE = '{{ ds }}';`, and
 Airflow renders `{{ ds }}` per run. With a daily schedule, `{{ ds }}` is the start of the
 data interval: the run starting at 02:00 on 16 Jan processes the files for 15 Jan.
+
+## 1-day lookback: late batches
+
+Each transformation task (`10`–`13`) runs its SQL twice, in the same task: first for the
+previous business date (`ds - 1`), then for the run date (`ds`).
+
+```
+run for 16 Jan:  SET BUSINESS_DATE = '2024-01-15'; ...steps...   ← picks up late 15 Jan batches
+                 SET BUSINESS_DATE = '2024-01-16'; ...steps...
+```
+
+So a batch for 15 Jan that lands after the 15 Jan run is processed by the 16 Jan run,
+with no manual rerun. Yesterday is processed first, so its changes are settled before
+today's are applied. The gate checks both dates; the sensors wait only for today's files.
+`LOOKBACK_DAYS` in `dags/skypoints_sql.py` sets the window (each extra day costs one more
+pass over that day's data). Batches later than the window still need a backfill.
 
 ## Safe to retry and backfill
 

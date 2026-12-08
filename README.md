@@ -72,7 +72,8 @@ Snowflake runs the production pipeline; Airflow schedules it. The DAG
 `airflow/dags/skypoints_daily.py` runs once per business date:
 `copy_raw` → wait for both feeds → `10` → `11` → `12` → `13` → a data-quality gate that
 fails the run on any must-pass check → the full check report. Days run one at a time and
-in order, and every step is idempotent, so retries and backfills are safe. In
+in order, each run also reprocesses the previous day to pick up late batches, and every
+step is idempotent, so retries, backfills and the lookback are safe. In
 production, Snowpipe would load files as they land, and the DAG transforms each
 completed day. See [airflow/README.md](airflow/README.md).
 
