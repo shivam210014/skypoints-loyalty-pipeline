@@ -8,7 +8,10 @@
 SET BUSINESS_DATE = '2024-01-15';
 
 -- a) Header-driven split. ARRAY_POSITION finds each column in the file's |H| record,
---    so field order does not matter and a missing column (Post_Code) becomes NULL.
+--    so field order does not matter, a missing optional column (Post_Code) becomes
+--    NULL and an unknown extra column is simply not read. A file whose header lacks a
+--    MANDATORY column (Member_Name, Member_Id, Enrollment_Date) is not loaded at all;
+--    14_dq_checks.sql lists such files and any unknown columns.
 DELETE FROM SKYPOINTS.RAW.RAW_MEMBER WHERE BUSINESS_DATE = $BUSINESS_DATE;
 
 INSERT INTO SKYPOINTS.RAW.RAW_MEMBER (
@@ -25,7 +28,11 @@ header AS (
     -- H_SIZE ignores a trailing pipe on the header line
     SELECT SOURCE_FILE, F AS H,
            ARRAY_SIZE(F) - IFF(F[ARRAY_SIZE(F) - 1]::VARCHAR = '', 1, 0) AS H_SIZE
-    FROM lines WHERE F[1]::VARCHAR = 'H'
+    FROM lines
+    WHERE F[1]::VARCHAR = 'H'
+      AND ARRAY_CONTAINS('Member_Name'::VARIANT, F)
+      AND ARRAY_CONTAINS('Member_Id'::VARIANT, F)
+      AND ARRAY_CONTAINS('Enrollment_Date'::VARIANT, F)
 ),
 detail AS (
     SELECT l.SOURCE_FILE, l.SOURCE_ROW, l.BUSINESS_DATE, l.F, h.H, h.H_SIZE

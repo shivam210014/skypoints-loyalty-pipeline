@@ -1,10 +1,32 @@
 -- =====================================================================================
 -- 14 DATA-QUALITY CHECKS, run after each load.
--- Checks 1-4 and 9 should return 0 rows / DIFF = 0; orchestration fails the batch on
--- any other result. Checks 5-8 are reports for the source-system team.
+-- Checks 0a, 1-4 and 9 should return 0 rows / DIFF = 0; orchestration fails the batch
+-- on any other result. Checks 0b and 5-8 are reports for the source-system team.
 -- =====================================================================================
 
 SET BUSINESS_DATE = '2024-01-15';
+
+-- 0a. Files rejected: header missing a mandatory column (expect 0 rows)
+SELECT SOURCE_FILE, LINE AS HEADER
+FROM SKYPOINTS.RAW.RAW_MEMBER_LINE
+WHERE BUSINESS_DATE = $BUSINESS_DATE
+  AND STARTSWITH(LINE, '|H|')
+  AND NOT (ARRAY_CONTAINS('Member_Name'::VARIANT, SPLIT(LINE, '|'))
+       AND ARRAY_CONTAINS('Member_Id'::VARIANT, SPLIT(LINE, '|'))
+       AND ARRAY_CONTAINS('Enrollment_Date'::VARIANT, SPLIT(LINE, '|')));
+
+-- 0b. Unknown header columns: the file still loads, these columns are ignored (report)
+SELECT l.SOURCE_FILE, ARRAY_AGG(c.value::VARCHAR) AS UNKNOWN_COLUMNS
+FROM SKYPOINTS.RAW.RAW_MEMBER_LINE l,
+     LATERAL FLATTEN(INPUT => SPLIT(l.LINE, '|')) c
+WHERE l.BUSINESS_DATE = $BUSINESS_DATE
+  AND STARTSWITH(l.LINE, '|H|')
+  AND c.index >= 2                                   -- skip '' and 'H'
+  AND c.value::VARCHAR <> ''                         -- trailing pipe
+  AND c.value::VARCHAR NOT IN ('Member_Name', 'Member_Id', 'Enrollment_Date',
+        'Last_Flight_Date', 'Tier_Code', 'Agent_Name', 'State', 'Country', 'Post_Code',
+        'DOB', 'Is_Active')
+GROUP BY l.SOURCE_FILE;
 
 -- 1. Key uniqueness in MEMBER_CURRENT (expect 0 rows; PRIMARY KEY is not enforced)
 SELECT MEMBER_ID, COUNT(*) AS N
