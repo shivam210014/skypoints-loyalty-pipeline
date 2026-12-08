@@ -211,51 +211,34 @@ Remove-Item -Recurse -Force out, demo
 
 ---
 
-## 8. Git: getting updates and saving changes
-
-### Get the latest code from GitHub
+## 8. Git commands
 
 ```powershell
 git pull
 ```
 
-### Save and upload your own changes
-
 ```powershell
-git status                          # what changed
-git diff                            # the exact changes
-git add .                           # stage everything changed (or: git add path\to\file)
+git status
+git add .
 git commit -m "docs: explain the demo steps"
 git push
 ```
 
-Commit messages in this repo follow the pattern `type: what changed`, e.g. `feat:`,
-`fix:`, `test:`, `docs:`, `refactor:`.
-
-### First time on a new machine
-
 ```powershell
 git config --global user.name "shivam210014"
-git config --global user.email "<your GitHub email or noreply address>"
+git config --global user.email "<your GitHub email>"
 ```
 
-On the first `git push`, Windows opens a browser window to sign in to GitHub (Git
-Credential Manager); after that it is remembered.
-
-### If `git pull` refuses because you changed files locally
-
 ```powershell
-git stash        # put your local changes aside
-git pull         # get the latest
-git stash pop    # bring your changes back on top
+git stash
+git pull
+git stash pop
 ```
 
-### Useful checks
-
 ```powershell
-git log --oneline -10     # last 10 commits
-git branch                # current branch (* main)
-git remote -v             # where push/pull go
+git log --oneline -10
+git branch
+git remote -v
 ```
 
 ---
