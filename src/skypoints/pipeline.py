@@ -24,12 +24,19 @@ def run(input_dir: Path, out_dir: Path, redemptions_path: Path | None = None,
     files = sorted(input_dir.glob(cfg["feed"]["file_pattern"]))
     if not files:
         raise FileNotFoundError(f"No member files in {input_dir}")
-    frames, file_issues = [], {}
+    frames, file_issues, files_rejected = [], {}, {}
     for path in files:
-        rows, issues = read_member_file(path, cfg)
+        try:
+            rows, issues = read_member_file(path, cfg)
+        except ValueError as err:
+            # Unloadable file (no header, missing mandatory column): skip it, keep going
+            files_rejected[path.name] = str(err)
+            continue
         frames.append(rows)
         if issues:
             file_issues[path.name] = issues
+    if not frames:
+        raise ValueError(f"No member file could be loaded: {files_rejected}")
     raw = pd.concat(frames, ignore_index=True)
 
     # 2-3. STAGING + validation
@@ -65,6 +72,7 @@ def run(input_dir: Path, out_dir: Path, redemptions_path: Path | None = None,
     return {
         "files": [p.name for p in files],
         "file_issues": file_issues,
+        "files_rejected": files_rejected,
         "rows_read": len(raw),
         "rows_valid": len(valid),
         "rows_quarantined": len(quarantine),

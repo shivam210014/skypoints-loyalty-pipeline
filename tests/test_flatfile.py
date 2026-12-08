@@ -81,3 +81,29 @@ def test_empty_last_field_without_trailing_pipe_is_kept(tmp_path):
     row = read_member_file(path, CFG)[0].iloc[0]
     assert row["errors"] == []
     assert row["is_active"] is None
+
+
+def test_extra_column_is_ignored_and_reported(tmp_path):
+    path = write(tmp_path,
+                 "|H|Member_Name|Member_Id|Member_Type|Enrollment_Date|Country",
+                 "|D|Vikas|900001|I|20220101|IND")
+    rows, issues = read_member_file(path, CFG)
+    vikas = rows.iloc[0]
+    # known columns after the extra one still line up
+    assert (vikas["member_id"], vikas["enrollment_date"], vikas["country"]) == \
+        ("900001", "20220101", "IND")
+    assert vikas["errors"] == []
+    assert "UNKNOWN_HEADER_COLUMNS:Member_Type" in issues
+
+
+def test_missing_optional_column_still_loads(tmp_path):
+    path = write(tmp_path, "|H|Member_Name|Member_Id|Enrollment_Date", "|D|Asha|900002|20240101")
+    rows, issues = read_member_file(path, CFG)
+    assert rows.iloc[0]["country"] is None
+    assert issues[0].startswith("HEADER_MISSING_COLUMNS:")
+
+
+def test_missing_mandatory_column_rejects_the_file(tmp_path):
+    path = write(tmp_path, "|H|Member_Name|Enrollment_Date|Country", "|D|Asha|20240101|IND")
+    with pytest.raises(ValueError, match="mandatory columns \\['member_id'\\]"):
+        read_member_file(path, CFG)

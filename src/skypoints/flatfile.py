@@ -27,11 +27,13 @@ def business_date_from_name(name: str) -> date:
 
 
 def read_member_file(path: Path, cfg: dict) -> tuple[pd.DataFrame, list[str]]:
-    """Return (rows, file_issues).
+    """Return (rows, file_issues). Raise ValueError if the file cannot be loaded.
 
-    Every value stays text. Detail fields are mapped by the header's names, so a header
-    without Post_Code still loads (Post_Code is reported as a file issue). A detail row
-    with the wrong number of fields keeps an error and is quarantined later.
+    Every value stays text. Detail fields are mapped by the header's names:
+    - an unknown extra column is ignored and reported (the file still loads);
+    - a missing optional column (e.g. Post_Code) is NULL and reported;
+    - a missing MANDATORY column rejects the whole file.
+    A detail row with the wrong number of fields keeps an error and is quarantined later.
     """
     path = Path(path)
     feed = cfg["feed"]
@@ -52,10 +54,16 @@ def read_member_file(path: Path, cfg: dict) -> tuple[pd.DataFrame, list[str]]:
         if record_type == "H":
             if values and values[-1] == "":
                 values = values[:-1]                 # trailing pipe on the header
+            # Unknown names map to None: their values are skipped, but they keep their
+            # position so the known columns after them still line up.
+            header = [feed["header_columns"].get(v) for v in values]
             unknown = [v for v in values if v not in feed["header_columns"]]
             if unknown:
-                raise ValueError(f"{path.name}: unknown header columns {unknown}")
-            header = [feed["header_columns"][v] for v in values]
+                issues.append(f"UNKNOWN_HEADER_COLUMNS:{','.join(unknown)}")
+            missing_mandatory = [c for c in feed["mandatory_columns"] if c not in header]
+            if missing_mandatory:
+                raise ValueError(
+                    f"{path.name}: header is missing mandatory columns {missing_mandatory}")
             missing = [c for c in MEMBER_COLUMNS if c not in header]
             if missing:
                 issues.append(f"HEADER_MISSING_COLUMNS:{','.join(missing)}")
@@ -69,7 +77,8 @@ def read_member_file(path: Path, cfg: dict) -> tuple[pd.DataFrame, list[str]]:
                 values = values[:-1]
             row = dict.fromkeys(MEMBER_COLUMNS)
             for col, value in zip(header, values, strict=False):
-                row[col] = None if value in nulls else value
+                if col is not None:                  # None = unknown column, ignored
+                    row[col] = None if value in nulls else value
             errors = []
             if len(values) != len(header):
                 errors.append(f"FIELD_COUNT:{len(values)} fields, header has {len(header)}")

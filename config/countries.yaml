@@ -49,6 +49,9 @@ countries:
 feed:
   file_pattern: "SKYPOINTS_MEMBERS_*.txt"
   delimiter: "|"
+  # A header without one of these columns cannot be loaded, so the file is rejected.
+  # Any other column may be missing (loaded as NULL) or extra (ignored and reported).
+  mandatory_columns: [member_name, member_id, enrollment_date]
   # Header name in the file -> column in our layout. Fields are mapped by header name,
   # so the sample header that omits Post_Code still loads.
   header_columns:
