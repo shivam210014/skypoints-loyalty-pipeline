@@ -65,3 +65,19 @@ def test_business_date_comes_from_file_name():
 def test_file_without_header_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="header"):
         read_member_file(write(tmp_path, "|D|Elena|223457"), CFG)
+
+
+def test_trailing_pipe_is_tolerated(tmp_path):
+    detail = "|D|Elena|223457|20101012|20121013|GLD|Sam|CA|USA|03051985|A|"
+    path = write(tmp_path, HEADER + "|", detail)
+    row = read_member_file(path, CFG)[0].iloc[0]
+    assert row["errors"] == []
+    assert row["is_active"] == "A"
+
+
+def test_empty_last_field_without_trailing_pipe_is_kept(tmp_path):
+    detail = "|D|Elena|223457|20101012|20121013|GLD|Sam|CA|USA|03051985|"
+    path = write(tmp_path, HEADER, detail)
+    row = read_member_file(path, CFG)[0].iloc[0]
+    assert row["errors"] == []
+    assert row["is_active"] is None

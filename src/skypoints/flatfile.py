@@ -50,6 +50,8 @@ def read_member_file(path: Path, cfg: dict) -> tuple[pd.DataFrame, list[str]]:
         record_type, values = fields[0].upper(), fields[1:]
 
         if record_type == "H":
+            if values and values[-1] == "":
+                values = values[:-1]                 # trailing pipe on the header
             unknown = [v for v in values if v not in feed["header_columns"]]
             if unknown:
                 raise ValueError(f"{path.name}: unknown header columns {unknown}")
@@ -61,6 +63,10 @@ def read_member_file(path: Path, cfg: dict) -> tuple[pd.DataFrame, list[str]]:
         elif record_type == "D":
             if header is None:
                 raise ValueError(f"{path.name}: detail record before the header")
+            # A trailing pipe adds one empty field. Drop it only when that makes the
+            # count match, so a genuinely empty last field (no trailing pipe) is kept.
+            if len(values) == len(header) + 1 and values[-1] == "":
+                values = values[:-1]
             row = dict.fromkeys(MEMBER_COLUMNS)
             for col, value in zip(header, values, strict=False):
                 row[col] = None if value in nulls else value

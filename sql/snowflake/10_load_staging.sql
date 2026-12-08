@@ -22,10 +22,13 @@ WITH lines AS (
     WHERE BUSINESS_DATE = $BUSINESS_DATE
 ),
 header AS (
-    SELECT SOURCE_FILE, F AS H FROM lines WHERE F[1]::VARCHAR = 'H'
+    -- H_SIZE ignores a trailing pipe on the header line
+    SELECT SOURCE_FILE, F AS H,
+           ARRAY_SIZE(F) - IFF(F[ARRAY_SIZE(F) - 1]::VARCHAR = '', 1, 0) AS H_SIZE
+    FROM lines WHERE F[1]::VARCHAR = 'H'
 ),
 detail AS (
-    SELECT l.SOURCE_FILE, l.SOURCE_ROW, l.BUSINESS_DATE, l.F, h.H
+    SELECT l.SOURCE_FILE, l.SOURCE_ROW, l.BUSINESS_DATE, l.F, h.H, h.H_SIZE
     FROM lines l
     JOIN header h ON h.SOURCE_FILE = l.SOURCE_FILE
     WHERE l.F[1]::VARCHAR = 'D'
@@ -43,7 +46,9 @@ SELECT
     NULLIF(TRIM(F[ARRAY_POSITION('Post_Code'::VARIANT, H)]::VARCHAR), ''),
     NULLIF(TRIM(F[ARRAY_POSITION('DOB'::VARIANT, H)]::VARCHAR), ''),
     NULLIF(TRIM(F[ARRAY_POSITION('Is_Active'::VARIANT, H)]::VARCHAR), ''),
-    ARRAY_SIZE(F) = ARRAY_SIZE(H)
+    -- Same field count as the header, allowing one trailing pipe (an extra empty field)
+    ARRAY_SIZE(F) = H_SIZE
+        OR (ARRAY_SIZE(F) = H_SIZE + 1 AND F[ARRAY_SIZE(F) - 1]::VARCHAR = '')
 FROM detail;
 
 -- b) Typed staging. One date format per column; anything that is not exactly 8 digits
