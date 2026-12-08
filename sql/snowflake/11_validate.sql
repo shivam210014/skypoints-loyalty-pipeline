@@ -41,10 +41,13 @@ SELECT
         IFF(s.IS_ACTIVE NOT IN ('A', 'I'), 'INVALID_IS_ACTIVE:' || s.IS_ACTIVE, NULL),
         IFF(r.POST_CODE IS NOT NULL AND s.POST_CODE IS NULL,
             'POST_CODE_NOT_NUMERIC:' || r.POST_CODE, NULL),
-        -- date sanity
+        -- date sanity: nothing after the business date, flight after enrollment
+        IFF(s.ENROLLMENT_DATE > s.BUSINESS_DATE, 'FUTURE_DATE:enrollment_date', NULL),
+        IFF(s.LAST_FLIGHT_DATE > s.BUSINESS_DATE, 'FUTURE_DATE:last_flight_date', NULL),
+        IFF(s.DOB > s.BUSINESS_DATE, 'FUTURE_DATE:dob', NULL),
         IFF(s.LAST_FLIGHT_DATE < s.ENROLLMENT_DATE, 'FLIGHT_BEFORE_ENROLLMENT', NULL),
         IFF(s.DOB >= s.ENROLLMENT_DATE, 'DOB_NOT_BEFORE_ENROLLMENT', NULL),
-        IFF(s.AGE NOT BETWEEN 0 AND 120, 'AGE_OUT_OF_RANGE:' || s.AGE, NULL),
+        IFF(s.AGE > 120, 'AGE_OUT_OF_RANGE:' || s.AGE, NULL),
         -- key-column uniqueness within one file
         IFF(r.MEMBER_ID IS NOT NULL
             AND COUNT(*) OVER (PARTITION BY s.SOURCE_FILE, r.MEMBER_ID) > 1,

@@ -33,11 +33,17 @@ def row_errors(row: dict, field_lengths: dict | None = None) -> list[str]:
         errors.append(f"POST_CODE_NOT_NUMERIC:{row['post_code']}")   # INT in the spec
 
     enrolled, flight, dob = row["enrollment_date"], row["last_flight_date"], row["dob"]
+    # No date may be after the file's business date (a future flight would otherwise
+    # give a negative day count and Stale_Member = 'N').
+    for col, value in (("enrollment_date", enrolled), ("last_flight_date", flight),
+                       ("dob", dob)):
+        if value and value > row["business_date"]:
+            errors.append(f"FUTURE_DATE:{col}")
     if enrolled and flight and flight < enrolled:
         errors.append("FLIGHT_BEFORE_ENROLLMENT")
     if enrolled and dob and dob >= enrolled:
         errors.append("DOB_NOT_BEFORE_ENROLLMENT")
-    if row["age"] is not None and not 0 <= row["age"] <= MAX_AGE:
+    if row["age"] is not None and row["age"] > MAX_AGE:      # negative age = future DOB
         errors.append(f"AGE_OUT_OF_RANGE:{row['age']}")
     return errors
 

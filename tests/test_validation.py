@@ -69,3 +69,11 @@ def test_is_active_and_post_code():
     assert errors_for(is_active="Y") == "INVALID_IS_ACTIVE:Y"
     assert errors_for(post_code="560AB") == "POST_CODE_NOT_NUMERIC:560AB"
     assert errors_for(post_code="56001") == ""
+
+
+def test_dates_after_the_business_date_are_rejected():
+    assert errors_for(last_flight_date=date(2024, 2, 1)) == "FUTURE_DATE:last_flight_date"
+    assert errors_for(enrollment_date=date(2024, 2, 1), last_flight_date=None) == \
+        "FUTURE_DATE:enrollment_date"
+    assert errors_for(dob=date(2025, 1, 1), age=-1) == \
+        "FUTURE_DATE:dob; DOB_NOT_BEFORE_ENROLLMENT"
