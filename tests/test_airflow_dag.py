@@ -43,7 +43,7 @@ def test_dag_loads_with_tasks_in_order():
 
     bag = DagBag(dag_folder=str(DAGS), include_examples=False)
     assert bag.import_errors == {}
-    dag = bag.get_dag("skypoints_daily")
+    dag = bag.dags["skypoints_daily"]          # no metadata database needed
     assert dag.max_active_runs == 1
     order = ["load_staging", "validate", "route_members", "redemptions", "dq_gate",
              "dq_report"]
