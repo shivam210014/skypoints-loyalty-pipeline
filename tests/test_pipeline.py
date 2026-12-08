@@ -48,3 +48,24 @@ def test_rerunning_the_same_files_changes_nothing(tmp_path):
     first = run(folder, tmp_path / "out")
     second = run(folder, tmp_path / "out")
     assert first == second
+
+
+def test_day_two_moves_ravi_and_quarantines_bad_rows(tmp_path):
+    summary = run(SAMPLE, tmp_path / "out", SAMPLE / "redemptions.json")
+
+    assert summary["rows_read"] == 10
+    assert summary["rows_quarantined"] == 4
+    assert summary["quarantine_reasons"] == {
+        "MISSING_MANDATORY:member_id": 1,          # Priya
+        "INVALID_DATE:enrollment_date=20241301": 1,  # Amit, month 13
+        "UNKNOWN_COUNTRY:XYZ": 1,                  # Liam
+        "INVALID_DATE:dob=3051985": 1,             # Chloe, DOB lost its leading zero
+    }
+    # Ravi moved IND -> USA on day 2: latest record wins
+    assert summary["country_tables"] == {
+        "TABLE_USA": 2, "TABLE_INDIA": 0, "TABLE_PHILIPPINES": 1,
+        "TABLE_CANADA": 1, "TABLE_AUSTRALIA": 1,
+    }
+    usa = pd.read_csv(tmp_path / "out" / "table_usa.csv", dtype=str)
+    ravi = usa[usa["member_name"] == "Ravi"].iloc[0]
+    assert (ravi["tier_code"], ravi["post_code"], ravi["stale_member"]) == ("GLD", "10001", "N")
