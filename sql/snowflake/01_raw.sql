@@ -1,8 +1,16 @@
 -- =====================================================================================
 -- 01 RAW / LANDING LAYER
--- Exact copy of what the source sent. Every member field is VARCHAR so nothing is lost
--- in conversion (e.g. DOB 03051985 must not become the number 3051985).
--- Each row carries its lineage: source file, row number, country, business date.
+--
+-- The source system sends one pipe-delimited member file a day for all countries:
+--     SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt
+--     |H|Member_Name|Member_Id|...|Is_Active
+--     |D|Elena|223457|...|A
+--
+-- RAW_MEMBER_LINE  : every line exactly as received (landing, for replay and audit)
+-- RAW_MEMBER       : detail lines split into fields BY HEADER NAME, still all VARCHAR,
+--                    so a header without Post_Code still loads and no value is converted
+--                    (DOB 03051985 must not become the number 3051985)
+-- RAW_REDEMPTION   : one JSON document per row in a VARIANT column
 -- =====================================================================================
 
 CREATE DATABASE IF NOT EXISTS SKYPOINTS;
@@ -12,66 +20,72 @@ CREATE SCHEMA IF NOT EXISTS SKYPOINTS.CORE;
 
 USE SCHEMA SKYPOINTS.RAW;
 
--- Snowflake's COPY INTO cannot read .xlsx. The landing job converts each workbook to
--- CSV (or Parquet) before it reaches the stage; the column order is kept per country.
-CREATE FILE FORMAT IF NOT EXISTS FF_MEMBER_CSV
+-- Whole line per row: the header decides the field positions, not this file format.
+CREATE FILE FORMAT IF NOT EXISTS FF_MEMBER_LINES
     TYPE = CSV
-    SKIP_HEADER = 1
-    FIELD_OPTIONALLY_ENCLOSED_BY = '"'
-    TRIM_SPACE = TRUE
-    NULL_IF = ('', 'NULL', 'N/A', 'NA');
+    FIELD_DELIMITER = NONE
+    SKIP_HEADER = 0
+    TRIM_SPACE = TRUE;
 
 CREATE FILE FORMAT IF NOT EXISTS FF_REDEMPTION_JSON
     TYPE = JSON
     STRIP_OUTER_ARRAY = TRUE;
 
--- In production this points at the bucket the source system writes to, e.g.
---   URL = 's3://skypoints-landing/' STORAGE_INTEGRATION = SKYPOINTS_S3_INT
-CREATE STAGE IF NOT EXISTS MEMBER_STAGE FILE_FORMAT = FF_MEMBER_CSV;
+-- In production these point at the bucket the source system writes to, e.g.
+--   URL = 's3://skypoints-landing/members/' STORAGE_INTEGRATION = SKYPOINTS_S3_INT
+CREATE STAGE IF NOT EXISTS MEMBER_STAGE FILE_FORMAT = FF_MEMBER_LINES;
 CREATE STAGE IF NOT EXISTS REDEMPTION_STAGE FILE_FORMAT = FF_REDEMPTION_JSON;
+
+CREATE TABLE IF NOT EXISTS RAW_MEMBER_LINE (
+    SOURCE_FILE         VARCHAR        NOT NULL,
+    SOURCE_ROW          NUMBER         NOT NULL,
+    LINE                VARCHAR        NOT NULL,
+    BUSINESS_DATE       DATE           NOT NULL,   -- from the file name
+    LOAD_TS             TIMESTAMP_NTZ  DEFAULT CURRENT_TIMESTAMP()
+);
 
 CREATE TABLE IF NOT EXISTS RAW_MEMBER (
     SOURCE_FILE         VARCHAR        NOT NULL,
     SOURCE_ROW          NUMBER         NOT NULL,
-    COUNTRY_CODE        VARCHAR(5)     NOT NULL,   -- from the file name (AUS/USA/IND)
-    SOURCE_MEMBER_ID    VARCHAR,
+    BUSINESS_DATE       DATE           NOT NULL,
     MEMBER_NAME         VARCHAR,
-    TIER_CODE           VARCHAR,
-    DOB                 VARCHAR,
+    MEMBER_ID           VARCHAR,
     ENROLLMENT_DATE     VARCHAR,
     LAST_FLIGHT_DATE    VARCHAR,
-    MEMBER_TYPE         VARCHAR,                   -- IND only: I / C
-    AGENT_NAME          VARCHAR,                   -- in the spec, not in supplied files
+    TIER_CODE           VARCHAR,
+    AGENT_NAME          VARCHAR,
     STATE               VARCHAR,
+    COUNTRY             VARCHAR,
     POST_CODE           VARCHAR,
+    DOB                 VARCHAR,
     IS_ACTIVE           VARCHAR,
-    BUSINESS_DATE       DATE           NOT NULL,
+    FIELD_COUNT_OK      BOOLEAN,                   -- detail has as many fields as header
     LOAD_TS             TIMESTAMP_NTZ  DEFAULT CURRENT_TIMESTAMP()
 );
 
 CREATE TABLE IF NOT EXISTS RAW_REDEMPTION (
     SOURCE_FILE         VARCHAR        NOT NULL,
-    PAYLOAD             VARIANT        NOT NULL,   -- one JSON document per row
+    PAYLOAD             VARIANT        NOT NULL,
     BUSINESS_DATE       DATE           NOT NULL,
     LOAD_TS             TIMESTAMP_NTZ  DEFAULT CURRENT_TIMESTAMP()
 );
 
--- Example daily load for one country (USA column order: ID, Name, TierCode,
--- EnrollmentDate, FlightDate). COPY INTO runs in parallel across files and skips
--- files it has already loaded, so re-running a day is safe.
-SET BUSINESS_DATE = '2026-12-08';
-
-COPY INTO RAW_MEMBER (SOURCE_FILE, SOURCE_ROW, COUNTRY_CODE, SOURCE_MEMBER_ID, MEMBER_NAME,
-                      TIER_CODE, ENROLLMENT_DATE, LAST_FLIGHT_DATE, BUSINESS_DATE)
+-- Daily load. COPY INTO runs in parallel across files and skips files it has already
+-- loaded, so re-running is safe. The business date is read from the file name.
+COPY INTO RAW_MEMBER_LINE (SOURCE_FILE, SOURCE_ROW, LINE, BUSINESS_DATE)
 FROM (
-    SELECT METADATA$FILENAME, METADATA$FILE_ROW_NUMBER, 'USA', $1, $2, $3, $4, $5,
-           $BUSINESS_DATE::DATE
-    FROM @MEMBER_STAGE/USA/
+    SELECT METADATA$FILENAME,
+           METADATA$FILE_ROW_NUMBER,
+           $1,
+           TO_DATE(REGEXP_SUBSTR(METADATA$FILENAME, '_([0-9]{8})_[0-9]{6}[.]', 1, 1, 'e', 1),
+                   'YYYYMMDD')
+    FROM @MEMBER_STAGE
 )
-ON_ERROR = CONTINUE;
+PATTERN = '.*SKYPOINTS_MEMBERS_[0-9]{8}_[0-9]{6}[.]txt';
 
 COPY INTO RAW_REDEMPTION (SOURCE_FILE, PAYLOAD, BUSINESS_DATE)
 FROM (
-    SELECT METADATA$FILENAME, $1, $BUSINESS_DATE::DATE
+    SELECT METADATA$FILENAME, $1,
+           TO_DATE($1:feed_date::VARCHAR, 'YYYYMMDD')
     FROM @REDEMPTION_STAGE
 );
