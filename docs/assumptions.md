@@ -1,13 +1,14 @@
 # Assumptions and data findings
 
-Findings from the PDF brief and the three supplied files (AUS.xlsx, USA.csv, IND.csv).
+Findings from the PDF brief and the three supplied files (AUS.xlsx, USA.xlsx, IND.xlsx).
+The brief names USA and IND as .csv, but all three were supplied as Excel workbooks.
 Each one names the decision taken. Filled in as each stage is built.
 
 ## Source formats differ per country
 
 | | AUS | USA | IND |
 |---|---|---|---|
-| Format | xlsx | csv | csv |
+| Format | xlsx | xlsx | xlsx |
 | Date format | `YYYY-MM-DD` | `MMDDYYYY`, leading zeros lost (`6152022`) | `M/D/YYYY` |
 | DOB | present (one literal `NULL`) | **column missing** | present |
 | Country | from file name | from file name | from file name |
