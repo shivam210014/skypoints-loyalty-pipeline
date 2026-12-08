@@ -98,7 +98,7 @@ Each layer is written to `out/` as CSV.
 | `src/skypoints/` | `flatfile` → `staging` → `validation` → `routing` → `redemptions`, wired in `pipeline` |
 | `tests/` | Unit tests per module plus end-to-end tests |
 | `data/sample/` | Sample member files and redemption feed |
-| `docs/` | [Assumptions](docs/assumptions.md) and [scaling notes](docs/scaling.md) |
+| `docs/` | [Assumptions](docs/assumptions.md), [scaling notes](docs/scaling.md) and [how the project evolved](docs/evolution.md) |
 
 ## Key decisions
 
@@ -109,6 +109,12 @@ Each layer is written to `out/` as CSV.
 - **Latest = newest file, then later row**, because the feed has no update timestamp.
 - **Age and Stale_Member use the business date** from the file name, so re-runs match.
 - **Bad rows are quarantined with reasons**, never silently dropped.
+
+## How the solution evolved
+
+Built in five waves: setup, a first full pipeline, a correction of the input format, a
+logic review and schema-drift handling. See [docs/evolution.md](docs/evolution.md) for
+diagrams of each wave and the problem it solved.
 
 ## How AI was used
 
