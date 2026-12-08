@@ -8,9 +8,12 @@ sample flat file, the JSON feed and the sample staging table.
 The source system sends **one pipe-delimited member file a day for all countries**,
 plus a JSON redemption feed.
 
-- File name: `SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt`. The brief says the design
-  document specifies a name string and a `YYYYMMDD` / `HHMMSS` date-time format; the
-  date in the name is used as the **business date**.
+- File name: `SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSSTT>.txt`. The brief says the design
+  document specifies a "name string, extension" and a date and time format of
+  "YYYYMMDD, HHMMSSTT", but gives no actual file name. **Putting the date and time in the
+  name is our assumption.** The date is used as the **business date**; TT is hundredths
+  of a second. A name without a valid date and time is rejected, never guessed: no date
+  is ever taken from the time the pipeline runs.
 - Records: `|H|` header, then `|D|` details. The leading pipe produces an empty first
   field, which is dropped.
 - Fields are mapped **by header name**, not position. The sample header has 10 fields
@@ -41,7 +44,7 @@ while **Member ID** is mandatory and identifies the person. Decision:
 ## 3. Latest record wins
 
 The feed has no record-update timestamp. "Latest" is therefore the **newest file**
-(names sort chronologically because they carry `YYYYMMDD_HHMMSS`), then the **later row**
+(names sort chronologically because they carry fixed-width `YYYYMMDD_HHMMSSTT`), then the **later row**
 within that file. The order comes from the file itself, never from the time the pipeline
 runs, so replaying an old file cannot override newer data. In SQL only the file's base
 name is compared, not its stage path. In production I would ask the source for an update timestamp or

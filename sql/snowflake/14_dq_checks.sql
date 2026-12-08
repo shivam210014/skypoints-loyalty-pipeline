@@ -6,6 +6,13 @@
 
 SET BUSINESS_DATE = '2024-01-15';
 
+-- 0. Files in the stage whose name has no _YYYYMMDD_HHMMSSTT timestamp: COPY skipped
+--    them (expect 0 rows)
+SELECT METADATA$FILENAME AS SOURCE_FILE
+FROM @SKYPOINTS.RAW.MEMBER_STAGE
+WHERE NOT REGEXP_LIKE(METADATA$FILENAME, '.*SKYPOINTS_MEMBERS_[0-9]{8}_[0-9]{8}[.]txt')
+GROUP BY 1;
+
 -- 0a. Files rejected: header missing a mandatory column (expect 0 rows)
 SELECT SOURCE_FILE, LINE AS HEADER
 FROM SKYPOINTS.RAW.RAW_MEMBER_LINE

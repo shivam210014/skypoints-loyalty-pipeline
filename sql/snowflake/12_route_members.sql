@@ -1,7 +1,7 @@
 -- =====================================================================================
 -- 12 LATEST RECORD WINS + COUNTRY ROUTING
 -- The feed has no record-update timestamp, so "latest" = later BUSINESS_DATE, then the
--- later file name (it carries YYYYMMDD_HHMMSS), then the later row in that file.
+-- later file name (it carries YYYYMMDD_HHMMSSTT), then the later row in that file.
 -- Only the file's base name is compared: METADATA$FILENAME includes the stage folder,
 -- and a folder path must not decide which record is newer.
 --   1. Pick the latest clean row per MEMBER_ID from today's batch.

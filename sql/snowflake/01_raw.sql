@@ -2,7 +2,7 @@
 -- 01 RAW / LANDING LAYER
 --
 -- The source system sends one pipe-delimited member file a day for all countries:
---     SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt
+--     SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSSTT>.txt   (date and time format from the brief)
 --     |H|Member_Name|Member_Id|...|Is_Active
 --     |D|Elena|223457|...|A
 --
@@ -77,11 +77,12 @@ FROM (
     SELECT METADATA$FILENAME,
            METADATA$FILE_ROW_NUMBER,
            $1,
-           TO_DATE(REGEXP_SUBSTR(METADATA$FILENAME, '_([0-9]{8})_[0-9]{6}[.]', 1, 1, 'e', 1),
+           TO_DATE(REGEXP_SUBSTR(METADATA$FILENAME, '_([0-9]{8})_[0-9]{8}[.]', 1, 1, 'e', 1),
                    'YYYYMMDD')
     FROM @MEMBER_STAGE
 )
-PATTERN = '.*SKYPOINTS_MEMBERS_[0-9]{8}_[0-9]{6}[.]txt';
+PATTERN = '.*SKYPOINTS_MEMBERS_[0-9]{8}_[0-9]{8}[.]txt';
+-- Files whose name does not match are not loaded; 14_dq_checks.sql lists them.
 
 COPY INTO RAW_REDEMPTION (SOURCE_FILE, PAYLOAD, BUSINESS_DATE)
 FROM (

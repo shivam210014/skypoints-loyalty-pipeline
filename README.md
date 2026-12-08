@@ -12,7 +12,7 @@ JSON feed of partner-airline redemptions. The pipeline validates the members, de
 ## Architecture
 
 ```
-SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt
+SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSSTT>.txt
    ─► RAW_MEMBER_LINE (every line as received)
    ─► RAW_MEMBER      (fields split by header name, all text)
    ─► STG_MEMBER      (typed, Age, Stale_Member, ISO-3 country) ─► MEMBER_QUARANTINE
