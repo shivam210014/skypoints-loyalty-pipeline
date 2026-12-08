@@ -29,7 +29,8 @@ redemptions.json ─► RAW_REDEMPTION (VARIANT) ─► REDEMPTION_FLAT (one row
 
 ## Quick start
 
-Requires Python 3.11+.
+Requires Python 3.11+. Step-by-step instructions for Windows (setup, tests, a demo
+script and git commands) are in [docs/running_locally.md](docs/running_locally.md).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
@@ -113,7 +114,7 @@ completed day. See [airflow/README.md](airflow/README.md).
 | `src/skypoints/` | `flatfile` → `staging` → `validation` → `routing` → `redemptions`, wired in `pipeline` |
 | `tests/` | Unit tests per module plus end-to-end tests |
 | `data/sample/` | Sample member files and redemption feed |
-| `docs/` | [Assumptions](docs/assumptions.md), [scaling notes](docs/scaling.md) and [how the project evolved](docs/evolution.md) |
+| `docs/` | [Running locally](docs/running_locally.md), [assumptions](docs/assumptions.md), [scaling notes](docs/scaling.md) and [how the project evolved](docs/evolution.md) |
 
 ## Key decisions
 
