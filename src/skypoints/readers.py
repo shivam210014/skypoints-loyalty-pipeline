@@ -1,6 +1,5 @@
 """Read a country workbook into the common raw member layout."""
 
-import math
 from pathlib import Path
 
 import pandas as pd
@@ -18,7 +17,7 @@ MEMBER_COLUMNS = [
 
 def clean_value(value, null_tokens):
     """Turn blanks, NaN and tokens like 'NULL' into None; strip text; ints stay ints."""
-    if value is None or (isinstance(value, float) and math.isnan(value)):
+    if value is None or value is pd.NaT or (isinstance(value, float) and pd.isna(value)):
         return None
     if isinstance(value, float) and value.is_integer():
         return int(value)
@@ -47,11 +46,13 @@ def read_member_file(path: Path, country: str, cfg: dict) -> pd.DataFrame:
     for col in MEMBER_COLUMNS:
         if col not in df.columns:
             df[col] = None
-    df = df[MEMBER_COLUMNS].astype(object)
-    df = df.apply(lambda col: col.map(lambda v: clean_value(v, cfg["null_tokens"])))
-    df["source_member_id"] = df["source_member_id"].map(
-        lambda v: None if v is None else str(v)
-    )
+    # Build row by row with dtype=object so pandas cannot turn None back into NaT/NaN.
+    records = [
+        {col: clean_value(rec[col], cfg["null_tokens"]) for col in MEMBER_COLUMNS}
+        for rec in df.to_dict("records")
+    ]
+    df = pd.DataFrame(records, columns=MEMBER_COLUMNS, dtype=object)
+    df["source_member_id"] = [None if v is None else str(v) for v in df["source_member_id"]]
 
     df.insert(0, "country_code", cfg["country_aliases"].get(country, country))
     df.insert(0, "source_row", range(2, len(df) + 2))  # row 1 is the header
