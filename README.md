@@ -62,6 +62,8 @@ the PDF's redemption feed. Output (abridged):
 ```
 
 The command exits with code **2** when rows are quarantined, so a scheduler can alert.
+Age and Stale_Member in the country tables are calculated as of the latest file's date;
+`--as-of 2026-01-16` shows the same members as they would look on that day.
 Each layer is written to `out/` as CSV.
 
 ## What happens to the sample data
@@ -82,7 +84,7 @@ Each layer is written to `out/` as CSV.
 
 | # | Deliverable | Snowflake | Python |
 |---|---|---|---|
-| 1 | DDL: raw, staging, country tables | `01_raw.sql` – `04_redemption_tables.sql` | – |
+| 1 | DDL: raw, staging, country tables | `01_raw.sql` – `06_views.sql` | – |
 | 2 | Staging with Age, Stale_Member | `10_load_staging.sql` | `flatfile.py`, `staging.py` |
 | 3 | Split by country, latest record wins | `12_route_members.sql` | `routing.py` |
 | 4 | Flatten JSON, join to members | `13_redemptions.sql` | `redemptions.py` |
@@ -107,13 +109,15 @@ Each layer is written to `out/` as CSV.
 - **Member ID is the key**: the spec marks Member Name, but names repeat. Name
   uniqueness is still reported. See [assumptions](docs/assumptions.md#2-member-key).
 - **Latest = newest file, then later row**, because the feed has no update timestamp.
-- **Age and Stale_Member use the business date** from the file name, so re-runs match.
+- **Age and Stale_Member have one definition and an explicit as-of date.** Staging uses
+  the file's business date (re-runs match); the `V_TABLE_<COUNTRY>` views use today, so
+  a member missing from later files is never left with an out-of-date value.
 - **Bad rows are quarantined with reasons**, never silently dropped.
 
 ## How the solution evolved
 
-Built in five waves: setup, a first full pipeline, a correction of the input format, a
-logic review and schema-drift handling. See [docs/evolution.md](docs/evolution.md) for
+Built in six waves: setup, a first full pipeline, a correction of the input format, a
+logic review, schema-drift handling and time-dependent columns. See [docs/evolution.md](docs/evolution.md) for
 diagrams of each wave and the problem it solved.
 
 ## How AI was used

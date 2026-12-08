@@ -1,6 +1,6 @@
 # How this project evolved
 
-The solution was built in five waves. Each wave started from a problem found in the
+The solution was built in six waves. Each wave started from a problem found in the
 previous one: a wrong assumption, a logic gap or a missing case. This page is the map
 of that history; the commit log has the detail.
 
@@ -13,11 +13,13 @@ flowchart LR
     W3["<b>Wave 3</b><br/>Correction: the input is<br/>one pipe-delimited file<br/>commits 29–42"]
     W4["<b>Wave 4</b><br/>Logic review:<br/>5 bugs fixed<br/>commits 43–47"]
     W5["<b>Wave 5</b><br/>Schema drift:<br/>extra / missing columns<br/>commits 48–50"]
+    W6["<b>Wave 6</b><br/>Time-dependent columns:<br/>Age & Stale stay correct<br/>commits 52–55"]
 
     W1 --> W2
     W2 -- "re-read the brief:<br/>wrong input" --> W3
     W3 -- "edge-case review" --> W4
     W4 -- "what if the header<br/>changes?" --> W5
+    W5 -- "what if a member stops<br/>appearing in files?" --> W6
 ```
 
 | Wave | Problem being solved | Result | Tests at end |
@@ -27,13 +29,14 @@ flowchart LR
 | 3 | The pipeline read the wrong input | Rebuilt around the spec's flat file, Member ID key, 5 countries | 45 |
 | 4 | Edge cases the rules did not cover | 5 logic errors fixed in Python and SQL | 50 |
 | 5 | Files whose header changes | Extra columns load, only missing mandatory columns reject a file | 54 |
+| 6 | Age and Stale_Member go out of date when stored | One definition, as-of date per layer, live views | 58 |
 
 ```mermaid
 xychart-beta
     title "Automated tests by wave"
-    x-axis ["Wave 1", "Wave 2", "Wave 3", "Wave 4", "Wave 5"]
+    x-axis ["Wave 1", "Wave 2", "Wave 3", "Wave 4", "Wave 5", "Wave 6"]
     y-axis "Tests" 0 --> 60
-    bar [1, 38, 45, 50, 54]
+    bar [1, 38, 45, 50, 54, 58]
 ```
 
 ---
@@ -156,6 +159,38 @@ and unknown columns.
 
 ---
 
+## Wave 6: Time-dependent columns (commits 52–55)
+
+**Problem:** Age and Stale_Member were calculated once, when a member's row loaded, and
+then stored. A member who stops appearing in the files keeps those values forever:
+
+```
+16 Jan 2024  Ravi loads: last flight 10 Jan 2024 -> Stale_Member = N, Age = 38
+             ... no new row for Ravi ...
+16 Jan 2026  table still says N and 38; the truth is Y and 40
+```
+
+Switching to `CURRENT_DATE()` at load time would not help: the value is still stored
+once and freezes the same way, and re-runs would stop being reproducible.
+
+**Fix: store facts, calculate time-dependent values for an explicit date.**
+
+```mermaid
+flowchart LR
+    F["Facts stored<br/>DOB, LAST_FLIGHT_DATE"] --> FN["MEMBER_AGE / STALE_FLAG<br/>(one definition)"]
+    FN -- "business date" --> S["Staging<br/>record of that day"]
+    FN -- "load date + AS_OF_DATE" --> T["Country tables"]
+    FN -- "CURRENT_DATE()" --> V["V_TABLE_&lt;COUNTRY&gt;<br/>always correct today"]
+```
+
+- `age_on()` / `stale_on()` (Python) and `MEMBER_AGE()` / `STALE_FLAG()` (SQL) are the
+  only definitions; changing 90 days to 120 is one edit.
+- Python recalculates every current member as of the latest file date, or `--as-of`.
+- Snowflake labels stored values with `AS_OF_DATE` and serves live values through views,
+  instead of rewriting billions of rows every day.
+
+---
+
 ## How AI was used
 
 AI (Claude) drafted the design, code, tests and SQL in each wave. Every wave was then
@@ -165,6 +200,7 @@ reviewed against the brief and the data, and the review is what drove the next w
   answered the wrong input.
 - **Wave 4** came from reviewing the rules line by line for edge cases.
 - **Wave 5** came from asking what happens when the source changes its header.
+- **Wave 6** came from asking what happens to a member who stops appearing in the files.
 
 Each change was run, tested and committed on its own, so the history shows both what the
 AI produced and where it was corrected.

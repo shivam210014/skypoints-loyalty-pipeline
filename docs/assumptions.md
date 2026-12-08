@@ -55,9 +55,29 @@ Demo: Ravi is in IND on 2024-01-15 and USA on 2024-01-16, so he ends up only in
 - Enrollment and last flight dates are `YYYYMMDD`. DOB is `MMDDYYYY`: the sample value
   `03051985` cannot be `YYYYMMDD`. Every date must be exactly 8 digits; the format is
   never guessed.
-- Age and Stale_Member are computed as of the **business date**, so re-running a day
-  gives the same values. `Stale_Member = 'Y'` when more than 90 days have passed since
-  the last flight (exactly 90 is `'N'`), NULL if there is no flight date.
+- `Stale_Member = 'Y'` when more than 90 days have passed since the last flight
+  (exactly 90 is `'N'`), NULL if there is no flight date. Age is whole years.
+
+**Age and Stale_Member are not facts: they depend on the date you ask.** A stored value
+is only true on the day it was calculated. If a member is missing from later files
+(for example if the feed only sends changes), a stored `Stale_Member = 'N'` would stay
+`'N'` two years after their last flight. Using `CURRENT_DATE()` at load time does not
+fix this: the value is still stored once and freezes the same way.
+
+Decision, one definition with an explicit as-of date per layer:
+
+| Layer | Age / Stale_Member as of | Why |
+|---|---|---|
+| Staging | the file's business date | record of that day; reproducible re-runs (deliverable 2) |
+| MEMBER_CURRENT, country tables | the load date, labelled `AS_OF_DATE` (Python: recalculated for every member as of the latest file date or `--as-of`) | no unlabelled stale values |
+| `V_TABLE_<COUNTRY>` views | `CURRENT_DATE()` | always correct today, no daily rewrite of billions of rows |
+| a frozen snapshot (e.g. a campaign list) | the snapshot date | must not change later |
+
+The rule lives in one place: `MEMBER_AGE()` / `STALE_FLAG()` in SQL and `age_on()` /
+`stale_on()` in Python. For large stale-member queries, filter on
+`LAST_FLIGHT_DATE < DATEADD('day', -90, CURRENT_DATE())` so Snowflake can prune.
+Answering "who was stale on a past date?" for members whose details changed since
+would need member history (SCD2).
 
 ## 5. Issues visible in the sample, and how each is caught
 
