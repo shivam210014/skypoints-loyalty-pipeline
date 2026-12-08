@@ -2,7 +2,7 @@
 -- 13 REDEMPTIONS: flatten the JSON feed and join it back to members
 -- =====================================================================================
 
-SET BUSINESS_DATE = '2026-12-08';
+SET BUSINESS_DATE = '2024-01-15';
 
 -- LATERAL FLATTEN turns each document's "redemptions" array into one row per txn.
 -- QUALIFY keeps one row per TXN_ID if a partner resends a transaction.
@@ -35,24 +35,20 @@ VALUES
      s.STATUS, s.SOURCE_FILE, s.BUSINESS_DATE);
 
 -- Joining back to the member profile:
---   * LEFT JOIN so no redemption is lost when its member is unknown (MEMBER_FOUND).
---   * The join key is the member ID. The profile spec has a Member_Id field; the
---     supplied files only carry per-file row numbers (1, 2, 3), so those IDs are not
---     unique and are excluded from the lookup instead of matching several people.
+--   * Key: MEMBER_ID. It is mandatory in the member feed and present in every JSON
+--     document; MEMBER_CURRENT holds one row per MEMBER_ID, so no fan-out.
+--   * LEFT JOIN so no redemption is lost when its member's profile has not arrived yet;
+--     MEMBER_FOUND flags those so they can be re-checked on a later run.
 --   * Both sides are VARCHAR, so '022345' and '22345' are never silently equal.
+--   * The join uses the member's CURRENT country. Reporting by the country at the time
+--     of the redemption would need member history (SCD2), which is out of scope.
 CREATE OR REPLACE VIEW SKYPOINTS.CORE.V_REDEMPTION_ENRICHED AS
-WITH unique_ids AS (
-    SELECT *
-    FROM SKYPOINTS.CORE.MEMBER_CURRENT
-    WHERE SOURCE_MEMBER_ID IS NOT NULL
-    QUALIFY COUNT(*) OVER (PARTITION BY SOURCE_MEMBER_ID) = 1
-)
 SELECT
     r.*,
     m.MEMBER_NAME,
     m.COUNTRY_CODE,
     m.TIER_CODE,
-    m.MEMBER_NAME IS NOT NULL AS MEMBER_FOUND
+    m.MEMBER_ID IS NOT NULL AS MEMBER_FOUND
 FROM SKYPOINTS.CORE.REDEMPTION_FLAT r
-LEFT JOIN unique_ids m
-  ON m.SOURCE_MEMBER_ID = r.MEMBER_ID;
+LEFT JOIN SKYPOINTS.CORE.MEMBER_CURRENT m
+  ON m.MEMBER_ID = r.MEMBER_ID;
