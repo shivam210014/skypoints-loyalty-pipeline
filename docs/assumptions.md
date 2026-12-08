@@ -15,7 +15,16 @@ plus a JSON redemption feed.
   field, which is dropped.
 - Fields are mapped **by header name**, not position. The sample header has 10 fields
   while the layout table lists 11 (Post_Code is missing), so a position-based load
-  would shift columns. A missing column is loaded as NULL and reported.
+  would shift columns.
+- Header changes (schema drift):
+
+  | Header change | Result |
+  |---|---|
+  | Optional column missing (Post_Code) | file loads, column NULL, reported |
+  | Unknown extra column (e.g. Member_Type) | file loads, column ignored, reported as `UNKNOWN_HEADER_COLUMNS`; the raw line still keeps its value |
+  | Mandatory column missing (Member_Name, Member_Id, Enrollment_Date) | **that file is rejected**, other files still load, exit code 2 |
+  | A renamed column | add the new name to `header_columns` in the config |
+  | A different layout (tabs, no `\|H\|`) | a different contract: rejected, needs its own feed definition |
 
 > Note: an earlier version of this repo read three per-country Excel files instead.
 > Re-reading the brief showed the flat file is the input, so that path was removed.
