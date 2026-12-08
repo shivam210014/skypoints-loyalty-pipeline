@@ -7,7 +7,7 @@ import pandas as pd
 from .dates import age_on, stale_on
 
 # The feed has no record-update timestamp, so "latest" is the newest file (its name
-# carries YYYYMMDD_HHMMSS), then the later row within that file.
+# carries YYYYMMDD_HHMMSSTT), then the later row within that file.
 ORDER = ["business_date", "source_file", "source_row"]
 
 

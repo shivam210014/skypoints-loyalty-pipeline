@@ -7,13 +7,13 @@ from skypoints.config import load_config
 from skypoints.flatfile import business_date_from_name, read_member_file
 
 SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample"
-PDF_FILE = SAMPLE / "SKYPOINTS_MEMBERS_20240115_000000.txt"
+PDF_FILE = SAMPLE / "SKYPOINTS_MEMBERS_20240115_00000000.txt"
 CFG = load_config()
 HEADER = ("|H|Member_Name|Member_Id|Enrollment_Date|Last_Flight_Date|Tier_Code|Agent_Name"
           "|State|Country|DOB|Is_Active")
 
 
-def write(tmp_path, *lines, name="SKYPOINTS_MEMBERS_20240116_000000.txt"):
+def write(tmp_path, *lines, name="SKYPOINTS_MEMBERS_20240116_00000000.txt"):
     path = tmp_path / name
     path.write_text("\n".join(lines) + "\n")
     return path
@@ -57,9 +57,19 @@ def test_empty_values_become_none(tmp_path):
 
 
 def test_business_date_comes_from_file_name():
-    assert business_date_from_name("SKYPOINTS_MEMBERS_20240116_093000.txt") == date(2024, 1, 16)
+    assert business_date_from_name("SKYPOINTS_MEMBERS_20240116_09300000.txt") == \
+        date(2024, 1, 16)
+
+
+@pytest.mark.parametrize("name", [
+    "members.txt",                                  # no timestamp
+    "SKYPOINTS_MEMBERS_20240116_093000.txt",        # HHMMSS: 6 digits, spec says HHMMSSTT
+    "SKYPOINTS_MEMBERS_20241301_00000000.txt",      # month 13
+    "SKYPOINTS_MEMBERS_20240116_25000000.txt",      # hour 25
+])
+def test_file_name_without_a_valid_timestamp_is_rejected(name):
     with pytest.raises(ValueError):
-        business_date_from_name("members.txt")
+        business_date_from_name(name)
 
 
 def test_file_without_header_is_rejected(tmp_path):

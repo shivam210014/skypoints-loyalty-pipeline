@@ -8,7 +8,7 @@ from skypoints.validation import validate
 
 def staged_row(**overrides):
     row = {
-        "source_file": "SKYPOINTS_MEMBERS_20240115_000000.txt", "source_row": 2,
+        "source_file": "SKYPOINTS_MEMBERS_20240115_00000000.txt", "source_row": 2,
         "business_date": date(2024, 1, 15), "member_name": "Elena", "member_id": "223457",
         "enrollment_date": date(2010, 10, 12), "last_flight_date": date(2012, 10, 13),
         "tier_code": "GLD", "agent_name": "Sam", "state": "CA", "country": "USA",

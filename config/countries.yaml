@@ -43,7 +43,8 @@ countries:
 
 # -------------------------------------------------------------------------------------
 # The source system's daily member feed, as defined in the PDF design document.
-# File name: SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt; the date is the business date.
+# File name: SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSSTT>.txt; the date is the business date.
+# (The brief gives the date and time format; the naming itself is our assumption.)
 # Records: |H|<header names>  then  |D|<values>  (leading pipe, pipe-delimited).
 # -------------------------------------------------------------------------------------
 feed:

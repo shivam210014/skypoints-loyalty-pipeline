@@ -6,8 +6,8 @@ from skypoints.config import load_config
 from skypoints.routing import latest_records, merge_current, refresh_derived, split_by_country
 
 CFG = load_config()
-DAY1 = ("SKYPOINTS_MEMBERS_20240115_000000.txt", date(2024, 1, 15))
-DAY2 = ("SKYPOINTS_MEMBERS_20240116_000000.txt", date(2024, 1, 16))
+DAY1 = ("SKYPOINTS_MEMBERS_20240115_00000000.txt", date(2024, 1, 15))
+DAY2 = ("SKYPOINTS_MEMBERS_20240116_00000000.txt", date(2024, 1, 16))
 
 
 def member(member_id, country, day=DAY1, source_row=2, name="Ravi"):

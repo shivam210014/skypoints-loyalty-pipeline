@@ -24,7 +24,7 @@ def run(input_dir: Path, out_dir: Path, redemptions_path: Path | None = None,
     input_dir, out_dir = Path(input_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. RAW: every member file, oldest first (the name carries YYYYMMDD_HHMMSS)
+    # 1. RAW: every member file, oldest first (the name carries YYYYMMDD_HHMMSSTT)
     files = sorted(input_dir.glob(cfg["feed"]["file_pattern"]))
     if not files:
         raise FileNotFoundError(f"No member files in {input_dir}")

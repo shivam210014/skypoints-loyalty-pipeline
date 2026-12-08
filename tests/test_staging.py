@@ -11,7 +11,7 @@ BUSINESS_DATE = date(2024, 1, 15)
 
 def raw_row(**overrides):
     row = {
-        "source_file": "SKYPOINTS_MEMBERS_20240115_000000.txt", "source_row": 2,
+        "source_file": "SKYPOINTS_MEMBERS_20240115_00000000.txt", "source_row": 2,
         "business_date": BUSINESS_DATE, "member_name": "Elena", "member_id": "223457",
         "enrollment_date": "20101012", "last_flight_date": "20121013", "tier_code": "gld",
         "agent_name": "Sam", "state": "CA", "country": "USA", "post_code": None,

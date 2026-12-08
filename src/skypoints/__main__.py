@@ -11,7 +11,7 @@ from .pipeline import run
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Run the SkyPoints member pipeline.")
     parser.add_argument("--input", type=Path, default=Path("data/sample"),
-                        help="folder with SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt files")
+                        help="folder with SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSSTT>.txt files")
     parser.add_argument("--redemptions", type=Path,
                         help="JSON redemption feed (default: <input>/redemptions.json)")
     parser.add_argument("--out", type=Path, default=Path("out"), help="output folder")

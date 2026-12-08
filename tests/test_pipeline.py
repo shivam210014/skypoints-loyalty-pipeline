@@ -9,7 +9,7 @@ import pandas as pd
 from skypoints.pipeline import run
 
 SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample"
-PDF_FILE = "SKYPOINTS_MEMBERS_20240115_000000.txt"
+PDF_FILE = "SKYPOINTS_MEMBERS_20240115_00000000.txt"
 
 
 def pdf_only(tmp_path):
@@ -74,17 +74,17 @@ def test_day_two_moves_ravi_and_quarantines_bad_rows(tmp_path):
 
 def test_extra_column_loads_and_bad_header_rejects_only_its_file(tmp_path):
     folder = pdf_only(tmp_path)
-    (folder / "SKYPOINTS_MEMBERS_20240116_000000.txt").write_text(
+    (folder / "SKYPOINTS_MEMBERS_20240116_00000000.txt").write_text(
         "|H|Member_Name|Member_Id|Enrollment_Date|Country|Member_Type\n"
         "|D|Vikas|900001|20220101|IND|I\n")
-    (folder / "SKYPOINTS_MEMBERS_20240117_000000.txt").write_text(
+    (folder / "SKYPOINTS_MEMBERS_20240117_00000000.txt").write_text(
         "|H|Member_Name|Enrollment_Date|Country\n|D|Asha|20220101|IND\n")
 
     summary = run(folder, tmp_path / "out")
 
-    assert summary["file_issues"]["SKYPOINTS_MEMBERS_20240116_000000.txt"][0] == \
+    assert summary["file_issues"]["SKYPOINTS_MEMBERS_20240116_00000000.txt"][0] == \
         "UNKNOWN_HEADER_COLUMNS:Member_Type"
-    assert list(summary["files_rejected"]) == ["SKYPOINTS_MEMBERS_20240117_000000.txt"]
+    assert list(summary["files_rejected"]) == ["SKYPOINTS_MEMBERS_20240117_00000000.txt"]
     assert summary["rows_read"] == 6                  # 5 from the PDF file + Vikas
     assert summary["country_tables"]["TABLE_INDIA"] == 2   # Ravi + Vikas
 

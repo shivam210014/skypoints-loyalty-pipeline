@@ -18,12 +18,29 @@ MEMBER_COLUMNS = [
 LINEAGE_COLUMNS = ["source_file", "source_row", "business_date"]
 
 
+# The brief's design document gives the file's date and time format as YYYYMMDD and
+# HHMMSSTT (TT = hundredths of a second). We assume both are in the file name:
+#     SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSSTT>.txt
+# Both parts have a fixed width, so sorting file names also sorts them by time.
+FILE_TIMESTAMP = re.compile(r"_(\d{8})_(\d{8})\.[^.]+$")
+
+
 def business_date_from_name(name: str) -> date:
-    """SKYPOINTS_MEMBERS_20240115_000000.txt -> 2024-01-15"""
-    match = re.search(r"_(\d{8})_\d{6}\.", name)
+    """SKYPOINTS_MEMBERS_20240115_00000000.txt -> 2024-01-15
+
+    Raises ValueError unless the name ends in a real date (YYYYMMDD) and a real time
+    (HHMMSSTT), so a file is never loaded with a guessed date.
+    """
+    match = FILE_TIMESTAMP.search(name)
     if not match:
-        raise ValueError(f"{name}: file name has no _YYYYMMDD_HHMMSS timestamp")
-    return datetime.strptime(match.group(1), "%Y%m%d").date()
+        raise ValueError(f"{name}: file name has no _YYYYMMDD_HHMMSSTT timestamp")
+    day, time = match.groups()
+    try:
+        business_date = datetime.strptime(day, "%Y%m%d").date()
+        datetime.strptime(time[:6], "%H%M%S")          # TT (hundredths) is 00-99
+    except ValueError as err:
+        raise ValueError(f"{name}: invalid date or time in file name ({day}_{time})") from err
+    return business_date
 
 
 def read_member_file(path: Path, cfg: dict) -> tuple[pd.DataFrame, list[str]]:
