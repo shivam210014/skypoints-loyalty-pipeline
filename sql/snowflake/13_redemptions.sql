@@ -15,13 +15,16 @@ USING (
         TRY_TO_DATE(raw.PAYLOAD:feed_date::VARCHAR, 'YYYYMMDD') AS FEED_DATE,
         TRY_TO_DATE(item.value:txn_date::VARCHAR, 'YYYYMMDD')   AS TXN_DATE,
         item.value:partner::VARCHAR                             AS PARTNER,
-        item.value:miles_redeemed::NUMBER                       AS MILES_REDEEMED,
+        -- Only a JSON integer counts as miles; true/"5000" become NULL and are flagged
+        IFF(TYPEOF(item.value:miles_redeemed) = 'INTEGER',
+            item.value:miles_redeemed::NUMBER, NULL)            AS MILES_REDEEMED,
         UPPER(item.value:status::VARCHAR)                       AS STATUS,
         raw.SOURCE_FILE,
         raw.BUSINESS_DATE
     FROM SKYPOINTS.RAW.RAW_REDEMPTION raw,
          LATERAL FLATTEN(INPUT => raw.PAYLOAD:redemptions) item
     WHERE raw.BUSINESS_DATE = $BUSINESS_DATE
+      AND IS_ARRAY(raw.PAYLOAD:redemptions)        -- FLATTEN of an object yields its keys
       AND item.value:txn_id IS NOT NULL
       AND raw.PAYLOAD:member_id IS NOT NULL
     QUALIFY ROW_NUMBER() OVER (PARTITION BY TXN_ID ORDER BY raw.LOAD_TS DESC) = 1

@@ -28,7 +28,18 @@ def flatten(documents: list[dict]):
     """One row per redemption. Returns (flat, rejects)."""
     rows, rejects, seen = [], [], set()
     for doc in documents:
-        for item in doc.get("redemptions") or []:
+        items = doc.get("redemptions")
+        if not isinstance(items, list):
+            # The whole document is unusable: report it instead of skipping silently.
+            rejects.append({"member_id": doc.get("member_id"),
+                            "feed_date": _date(doc.get("feed_date")),
+                            "errors": "REDEMPTIONS_NOT_A_LIST"})
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                rejects.append({"member_id": doc.get("member_id"),
+                                "errors": "REDEMPTION_NOT_AN_OBJECT"})
+                continue
             row = {
                 "txn_id": item.get("txn_id"),
                 "member_id": None if doc.get("member_id") is None else str(doc["member_id"]),
@@ -49,7 +60,11 @@ def flatten(documents: list[dict]):
                 errors.append("INVALID_DATE")
             elif row["txn_date"] > row["feed_date"]:
                 errors.append("TXN_AFTER_FEED_DATE")
-            if not isinstance(row["miles_redeemed"], int) or row["miles_redeemed"] <= 0:
+            if not row["partner"]:
+                errors.append("MISSING_PARTNER")
+            miles = row["miles_redeemed"]
+            # bool is a subclass of int in Python, so `true` must be excluded explicitly
+            if isinstance(miles, bool) or not isinstance(miles, int) or miles <= 0:
                 errors.append("INVALID_MILES")
             if row["status"] not in VALID_STATUS:
                 errors.append("INVALID_STATUS")

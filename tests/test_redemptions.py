@@ -51,3 +51,23 @@ def test_left_join_matches_members_and_keeps_unmatched():
     assert len(joined) == 3                                   # nothing dropped
     assert joined["member_found"].tolist() == [True, True, False]
     assert joined["member_name"].tolist()[:2] == ["Elena", "Elena"]
+
+
+def test_rejects_boolean_miles_and_missing_partner():
+    doc = {"member_id": "1", "feed_date": "20240115", "redemptions": [
+        {"txn_id": "RX9", "txn_date": "20240110", "partner": "",
+         "miles_redeemed": True, "status": "COMPLETED"}]}
+    flat, rejects = flatten([doc])
+    assert flat.empty
+    assert rejects["errors"].tolist() == ["MISSING_PARTNER; INVALID_MILES"]
+
+
+def test_document_without_a_redemptions_list_is_reported():
+    docs = [{"member_id": "1", "feed_date": "20240115", "redemptions": {"txn_id": "RX1"}},
+            {"member_id": "2", "feed_date": "20240115"},
+            {"member_id": "3", "feed_date": "20240115", "redemptions": ["oops"]}]
+    flat, rejects = flatten(docs)
+    assert flat.empty
+    assert rejects["errors"].tolist() == [
+        "REDEMPTIONS_NOT_A_LIST", "REDEMPTIONS_NOT_A_LIST", "REDEMPTION_NOT_AN_OBJECT",
+    ]
