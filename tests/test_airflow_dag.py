@@ -12,7 +12,12 @@ import pytest
 DAGS = Path(__file__).resolve().parents[1] / "airflow" / "dags"
 sys.path.insert(0, str(DAGS))
 
-from skypoints_sql import DQ_GATE_SQL, FILES_ARRIVED_SQL, daily_sql  # noqa: E402
+from skypoints_sql import (  # noqa: E402
+    DQ_GATE_SQL,
+    FILES_ARRIVED_SQL,
+    business_dates,
+    daily_sql,
+)
 
 DAILY_FILES = ["09_copy_raw.sql", "10_load_staging.sql", "11_validate.sql",
                "12_route_members.sql", "13_redemptions.sql", "14_dq_checks.sql"]
@@ -32,8 +37,19 @@ def test_hand_set_date_is_replaced(tmp_path):
         "SET BUSINESS_DATE = '{{ ds }}';\n-- header\n\nSELECT 1;\n"
 
 
+def test_lookback_runs_yesterday_then_today(tmp_path):
+    (tmp_path / "x.sql").write_text("SET BUSINESS_DATE = '2024-01-15';\nSELECT 1;\n")
+    assert daily_sql("x.sql", tmp_path, lookback_days=1) == (
+        "SET BUSINESS_DATE = '{{ macros.ds_add(ds, -1) }}';\n\nSELECT 1;\n"
+        "SET BUSINESS_DATE = '{{ ds }}';\n\nSELECT 1;\n"
+    )
+    assert business_dates(2) == ["{{ macros.ds_add(ds, -2) }}",
+                                 "{{ macros.ds_add(ds, -1) }}", "{{ ds }}"]
+
+
 def test_gate_and_sensors_are_templated_on_the_run_date():
     assert DQ_GATE_SQL.count("{{ ds }}") == 2
+    assert DQ_GATE_SQL.count("{{ macros.ds_add(ds, -1) }}") == 2   # covers the lookback
     assert all("{{ ds }}" in sql for sql in FILES_ARRIVED_SQL.values())
 
 
