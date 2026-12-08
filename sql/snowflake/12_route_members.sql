@@ -1,7 +1,9 @@
 -- =====================================================================================
 -- 12 LATEST RECORD WINS + COUNTRY ROUTING
--- The feed has no record-update timestamp, so "latest" = newest file (its name carries
--- YYYYMMDD_HHMMSS, so file names sort chronologically), then the later row in it.
+-- The feed has no record-update timestamp, so "latest" = later BUSINESS_DATE, then the
+-- later file name (it carries YYYYMMDD_HHMMSS), then the later row in that file.
+-- Only the file's base name is compared: METADATA$FILENAME includes the stage folder,
+-- and a folder path must not decide which record is newer.
 --   1. Pick the latest clean row per MEMBER_ID from today's batch.
 --   2. MERGE it into MEMBER_CURRENT only if it is newer than what is stored.
 --   3. For every member touched today, delete them from ALL country tables and insert
@@ -18,7 +20,7 @@ WHERE BUSINESS_DATE = $BUSINESS_DATE
   AND ARRAY_SIZE(DQ_ERRORS) = 0
 QUALIFY ROW_NUMBER() OVER (
     PARTITION BY MEMBER_ID
-    ORDER BY SOURCE_FILE DESC, SOURCE_ROW DESC
+    ORDER BY BUSINESS_DATE DESC, REGEXP_SUBSTR(SOURCE_FILE, '[^/]+$') DESC, SOURCE_ROW DESC
 ) = 1;
 
 BEGIN TRANSACTION;
@@ -27,8 +29,11 @@ MERGE INTO SKYPOINTS.CORE.MEMBER_CURRENT t
 USING SKYPOINTS.CORE.BATCH_LATEST s
    ON t.MEMBER_ID = s.MEMBER_ID
 WHEN MATCHED AND (
-        s.SOURCE_FILE > t.SOURCE_FILE
-     OR (s.SOURCE_FILE = t.SOURCE_FILE AND s.SOURCE_ROW >= t.SOURCE_ROW)
+        s.BUSINESS_DATE > t.BUSINESS_DATE
+     OR (s.BUSINESS_DATE = t.BUSINESS_DATE
+         AND (REGEXP_SUBSTR(s.SOURCE_FILE, '[^/]+$') > REGEXP_SUBSTR(t.SOURCE_FILE, '[^/]+$')
+              OR (REGEXP_SUBSTR(s.SOURCE_FILE, '[^/]+$') = REGEXP_SUBSTR(t.SOURCE_FILE, '[^/]+$')
+                  AND s.SOURCE_ROW >= t.SOURCE_ROW)))
 ) THEN UPDATE SET
     MEMBER_NAME = s.MEMBER_NAME, ENROLLMENT_DATE = s.ENROLLMENT_DATE,
     LAST_FLIGHT_DATE = s.LAST_FLIGHT_DATE, TIER_CODE = s.TIER_CODE,
