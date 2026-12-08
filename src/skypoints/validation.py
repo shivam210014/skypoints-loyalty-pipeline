@@ -4,11 +4,17 @@ import pandas as pd
 
 MANDATORY = ["member_name", "member_id", "enrollment_date"]
 VALID_TIERS = {"GLD", "SLV", "PLT"}
+VALID_ACTIVE = {"A", "I"}
 MAX_AGE = 120
 
 
-def row_errors(row: dict) -> list[str]:
+def row_errors(row: dict, field_lengths: dict | None = None) -> list[str]:
     errors = list(row["errors"])
+
+    # Field lengths from the spec's layout table
+    for col, max_len in (field_lengths or {}).items():
+        if row[col] is not None and len(str(row[col])) > max_len:
+            errors.append(f"TOO_LONG:{col}>{max_len}")
 
     for col in MANDATORY:
         already_invalid = any(e.startswith(f"INVALID_DATE:{col}") for e in errors)
@@ -21,6 +27,10 @@ def row_errors(row: dict) -> list[str]:
         errors.append("MISSING_COUNTRY")      # optional in the spec, but needed to route
     if row["tier_code"] is not None and row["tier_code"] not in VALID_TIERS:
         errors.append(f"INVALID_TIER:{row['tier_code']}")
+    if row["is_active"] is not None and row["is_active"] not in VALID_ACTIVE:
+        errors.append(f"INVALID_IS_ACTIVE:{row['is_active']}")
+    if row["post_code"] is not None and not str(row["post_code"]).isdigit():
+        errors.append(f"POST_CODE_NOT_NUMERIC:{row['post_code']}")   # INT in the spec
 
     enrolled, flight, dob = row["enrollment_date"], row["last_flight_date"], row["dob"]
     if enrolled and flight and flight < enrolled:
@@ -32,10 +42,11 @@ def row_errors(row: dict) -> list[str]:
     return errors
 
 
-def validate(staged: pd.DataFrame, key: str = "member_id"):
+def validate(staged: pd.DataFrame, key: str = "member_id",
+             field_lengths: dict | None = None):
     """Split staged rows into (valid, quarantine)."""
     staged = staged.copy()
-    staged["errors"] = [row_errors(r) for r in staged.to_dict("records")]
+    staged["errors"] = [row_errors(r, field_lengths) for r in staged.to_dict("records")]
 
     # Key-column uniqueness: the same key twice in one file is ambiguous.
     dup = staged.duplicated(subset=["source_file", key], keep=False) & staged[key].notna()

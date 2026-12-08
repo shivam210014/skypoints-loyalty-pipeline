@@ -33,7 +33,7 @@ def run(input_dir: Path, out_dir: Path, redemptions_path: Path | None = None,
 
     # 2-3. STAGING + validation
     staged = to_staging(raw, cfg)
-    valid, quarantine = validate(staged, key)
+    valid, quarantine = validate(staged, key, cfg["feed"]["field_lengths"])
 
     # 4. MEMBER_CURRENT: merged into the previous run's snapshot
     current_path = out_dir / "member_current.pkl"

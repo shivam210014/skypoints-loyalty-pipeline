@@ -2,6 +2,7 @@ from datetime import date
 
 import pandas as pd
 
+from skypoints.config import load_config
 from skypoints.validation import validate
 
 
@@ -19,7 +20,8 @@ def staged_row(**overrides):
 
 
 def errors_for(**overrides):
-    _, quarantine = validate(pd.DataFrame([staged_row(**overrides)], dtype=object))
+    rows = pd.DataFrame([staged_row(**overrides)], dtype=object)
+    _, quarantine = validate(rows, field_lengths=load_config()["feed"]["field_lengths"])
     return quarantine["errors"].iloc[0] if len(quarantine) else ""
 
 
@@ -56,3 +58,14 @@ def test_duplicate_member_id_in_same_file_is_quarantined():
     valid, quarantine = validate(pd.DataFrame(rows, dtype=object))
     assert len(valid) == 0
     assert quarantine["errors"].tolist() == ["DUPLICATE_KEY_IN_FILE:member_id"] * 2
+
+
+def test_field_lengths_from_the_spec():
+    assert errors_for(member_id="1" * 19) == "TOO_LONG:member_id>18"
+    assert errors_for(state="KARNATAKA") == "TOO_LONG:state>5"
+
+
+def test_is_active_and_post_code():
+    assert errors_for(is_active="Y") == "INVALID_IS_ACTIVE:Y"
+    assert errors_for(post_code="560AB") == "POST_CODE_NOT_NUMERIC:560AB"
+    assert errors_for(post_code="56001") == ""
