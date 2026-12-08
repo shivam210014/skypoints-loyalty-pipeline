@@ -74,3 +74,41 @@ countries:
       EnrollmentDate: enrollment_date
       Individual or Corporate: member_type
       Flight Date: last_flight_date
+
+# -------------------------------------------------------------------------------------
+# The source system's daily member feed, as defined in the PDF design document.
+# File name: SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt; the date is the business date.
+# Records: |H|<header names>  then  |D|<values>  (leading pipe, pipe-delimited).
+# -------------------------------------------------------------------------------------
+feed:
+  file_pattern: "SKYPOINTS_MEMBERS_*.txt"
+  delimiter: "|"
+  # Header name in the file -> column in our layout. Fields are mapped by header name,
+  # so the sample header that omits Post_Code still loads.
+  header_columns:
+    Member_Name: member_name
+    Member_Id: member_id
+    Enrollment_Date: enrollment_date
+    Last_Flight_Date: last_flight_date
+    Tier_Code: tier_code
+    Agent_Name: agent_name
+    State: state
+    Country: country
+    Post_Code: post_code
+    DOB: dob
+    Is_Active: is_active
+  # One format per column. DOB is MMDDYYYY in the sample (03051985 cannot be YYYYMMDD).
+  date_formats:
+    enrollment_date: "%Y%m%d"
+    last_flight_date: "%Y%m%d"
+    dob: "%m%d%Y"
+  # Maximum lengths from the spec's field layout table.
+  field_lengths:
+    member_name: 255
+    member_id: 18
+    tier_code: 5
+    agent_name: 255
+    state: 5
+    country: 5
+    post_code: 5
+    is_active: 1

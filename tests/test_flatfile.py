@@ -1,0 +1,67 @@
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from skypoints.config import load_config
+from skypoints.flatfile import business_date_from_name, read_member_file
+
+SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample"
+PDF_FILE = SAMPLE / "SKYPOINTS_MEMBERS_20240115_000000.txt"
+CFG = load_config()
+HEADER = ("|H|Member_Name|Member_Id|Enrollment_Date|Last_Flight_Date|Tier_Code|Agent_Name"
+          "|State|Country|DOB|Is_Active")
+
+
+def write(tmp_path, *lines, name="SKYPOINTS_MEMBERS_20240116_000000.txt"):
+    path = tmp_path / name
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def test_reads_pdf_sample_with_text_values_and_lineage():
+    rows, issues = read_member_file(PDF_FILE, CFG)
+    assert len(rows) == 5
+    elena = rows.iloc[0]
+    assert elena["member_name"] == "Elena"
+    assert elena["member_id"] == "223457"
+    assert elena["dob"] == "03051985"            # leading zero kept: everything is text
+    assert elena["agent_name"] == "Sam"
+    assert elena["country"] == "USA"
+    assert elena["source_row"] == 2
+    assert elena["business_date"] == date(2024, 1, 15)
+    assert issues == ["HEADER_MISSING_COLUMNS:post_code"]
+
+
+def test_maps_fields_by_header_name_including_post_code(tmp_path):
+    path = write(tmp_path,
+                 "|H|Member_Id|Member_Name|Enrollment_Date|Country|Post_Code",
+                 "|D|900001|Asha|20240101|IND|56001")
+    rows, issues = read_member_file(path, CFG)
+    assert rows.iloc[0]["member_name"] == "Asha"
+    assert rows.iloc[0]["post_code"] == "56001"
+    assert rows.iloc[0]["dob"] is None
+    assert "post_code" not in issues[0]
+
+
+def test_wrong_field_count_is_recorded_on_the_row(tmp_path):
+    path = write(tmp_path, HEADER, "|D|Elena|223457|20101012")
+    rows, _ = read_member_file(path, CFG)
+    assert rows.iloc[0]["errors"] == ["FIELD_COUNT:3 fields, header has 10"]
+
+
+def test_empty_values_become_none(tmp_path):
+    path = write(tmp_path, HEADER, "|D|Elena|223457|20101012||GLD||CA|USA||A")
+    row = read_member_file(path, CFG)[0].iloc[0]
+    assert row["last_flight_date"] is None and row["agent_name"] is None
+
+
+def test_business_date_comes_from_file_name():
+    assert business_date_from_name("SKYPOINTS_MEMBERS_20240116_093000.txt") == date(2024, 1, 16)
+    with pytest.raises(ValueError):
+        business_date_from_name("members.txt")
+
+
+def test_file_without_header_is_rejected(tmp_path):
+    with pytest.raises(ValueError, match="header"):
+        read_member_file(write(tmp_path, "|D|Elena|223457"), CFG)
