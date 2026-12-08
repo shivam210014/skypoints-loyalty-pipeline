@@ -1,76 +1,83 @@
 # Assumptions and data findings
 
-Findings from the PDF brief and the three supplied files (AUS.xlsx, USA.xlsx, IND.xlsx).
-The brief names USA and IND as .csv, but all three were supplied as Excel workbooks.
+Everything here comes from the PDF brief: its design document, field layout table, the
+sample flat file, the JSON feed and the sample staging table.
 
-## 1. Source formats differ per country
+## 1. Input
 
-| | AUS | USA | IND |
-|---|---|---|---|
-| Format | xlsx | xlsx | xlsx |
-| Date format | `YYYY-MM-DD` | `MMDDYYYY`, leading zeros lost (`6152022`) | `M/D/YYYY` |
-| DOB | present (one literal `NULL`) | **column missing** | present |
-| Country | from file name | from file name | from file name |
-| Extra column | – | – | `Individual or Corporate` (I/C) |
+The source system sends **one pipe-delimited member file a day for all countries**,
+plus a JSON redemption feed.
 
-**Decision:** `config/countries.yaml` maps each file's columns, by name, onto one common
-member layout, with one fixed date format per file. A value that fails that format is
-quarantined, never re-guessed row by row (`12/1/1998` would otherwise be ambiguous).
-`Individual or Corporate` is kept as `member_type`; it is not the spec's `Is_Active`.
+- File name: `SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt`. The brief says the design
+  document specifies a name string and a `YYYYMMDD` / `HHMMSS` date-time format; the
+  date in the name is used as the **business date**.
+- Records: `|H|` header, then `|D|` details. The leading pipe produces an empty first
+  field, which is dropped.
+- Fields are mapped **by header name**, not position. The sample header has 10 fields
+  while the layout table lists 11 (Post_Code is missing), so a position-based load
+  would shift columns. A missing column is loaded as NULL and reported.
+
+> Note: an earlier version of this repo read three per-country Excel files instead.
+> Re-reading the brief showed the flat file is the input, so that path was removed.
 
 ## 2. Member key
 
-The spec marks **Member Name** as the key column and Member ID as not a key. The supplied
-files have no real member ID: `ID` / `Unique ID` are per-file row numbers (1, 2, 3 in every
-file), so the name is the only identifier shared across countries.
+The layout table marks **Member Name** as the key column, but names are not unique,
+while **Member ID** is mandatory and identifies the person. Decision:
 
-**Decision:** follow the spec and match members on name, so Mike (USA, then AUS) is
-recognised as one member who moved. `member_key` in the config makes it a one-line change
-to a real ID. Every name found in more than one country is reported, because at
-production scale name matching would merge different people who share a name.
+- `member_id` is the key for latest-record-wins, MEMBER_CURRENT and the redemption join.
+- Member Name uniqueness is still checked and **reported** (names used by several IDs).
+- The key is one setting (`member_key` in `config/countries.yaml`).
 
 ## 3. Latest record wins
 
-Order: later **business date** first, then later **last flight date**, then source file
-and row as a final deterministic tie-break. A missing flight date loses to a known one.
-On the sample data both of Mike's rows arrive the same day; AUS (last flight 2022-08-01)
-beats USA (2021-12-30), so Mike ends up only in `TABLE_AUSTRALIA`.
+The feed has no record-update timestamp. "Latest" is therefore the **newest file**
+(names sort chronologically because they carry `YYYYMMDD_HHMMSS`), then the **later row**
+within that file. In production I would ask the source for an update timestamp or
+sequence number, so a late re-sent file cannot override newer data.
 
-## 4. Age and Stale_Member
+Demo: Ravi is in IND on 2024-01-15 and USA on 2024-01-16, so he ends up only in
+`TABLE_USA`.
 
-Both are computed as of the **business date** of the load, not the current date, so
-re-running a past day reproduces the same values. `Stale_Member = 'Y'` when more than 90
-days have passed since the last flight (exactly 90 is `'N'`), and NULL if there is no
-flight date. Age is NULL when DOB is missing (all of USA, and Mike in AUS).
+## 4. Dates, Age and Stale_Member
 
-## 5. Validation rules (a row is quarantined with every reason that applies)
+- Enrollment and last flight dates are `YYYYMMDD`. DOB is `MMDDYYYY`: the sample value
+  `03051985` cannot be `YYYYMMDD`. Every date must be exactly 8 digits; the format is
+  never guessed.
+- Age and Stale_Member are computed as of the **business date**, so re-running a day
+  gives the same values. `Stale_Member = 'Y'` when more than 90 days have passed since
+  the last flight (exactly 90 is `'N'`), NULL if there is no flight date.
 
-| Rule | Example in the data |
+## 5. Issues visible in the sample, and how each is caught
+
+| Issue in the brief | Check |
 |---|---|
-| Mandatory: member name, enrollment date | – |
-| Date must match the country's format | Jonnathan, AUS: `2021-13-13` (month 13) |
-| Tier in GLD / SLV / PLT | – |
-| Member type in I / C | – |
-| Last flight not before enrollment | – |
-| DOB before enrollment; age 0–120 | – |
-| Key unique within a file | – |
-| Name in several countries (report, not reject) | Mike: AUS and USA |
+| Header has no Post_Code though the layout lists it | header mapped by name; `HEADER_MISSING_COLUMNS` file issue |
+| Country codes mixed: `USA`, `IND`, `CAN` (ISO-3), `AU` (ISO-2), `PHIL` (neither) | `country_aliases` / `COUNTRY_MAP` to ISO-3; unknown code quarantined |
+| Member IDs of different lengths: 223457, 22345, 2256 | `unusual_member_ids` report (flag, not reject) |
+| Staging DOB `3051985`: leading zero lost | land everything as text; dates must be 8 digits |
+| Staging lost Agent_Name for 4 of 5 rows | raw-vs-staging column-loss check |
+| Staging column named `County` | column names come from the spec, not typed by hand |
+| Member Name marked as key, but names repeat | name-uniqueness report; key is Member ID |
 
-Issues visible in the PDF sample that the design also covers: DOB losing its leading
-zero in staging (`3051985`) is prevented by landing everything as text; mixed country
-codes (`AU`, `PHIL`) are mapped to ISO-3 by `country_aliases`; the header omitting
-`Post_Code` is handled because columns are mapped by name, not position.
+## 6. Validation rules (a row is quarantined with every reason that applies)
 
-## 6. Redemption join
+- Field count matches the header; field lengths from the layout table
+- Mandatory: Member Name, Member ID, Enrollment Date
+- Country present and known (needed to route the member)
+- Tier in GLD / SLV / PLT; Is_Active in A / I; Post Code numeric
+- Last flight not before enrollment; DOB before enrollment; age 0–120
+- Member ID unique within a file
 
-Redemptions join to members on `member_id = source_member_id` with a LEFT JOIN, so no
-redemption is lost; `member_found` flags the unmatched ones. The feed's `223457` matches
-no supplied member, and the files' IDs 1–3 are not unique, so on this data every
-redemption is reported as unmatched. Once the profile feed carries the spec's global
-`Member_Id`, the same join matches without code changes.
+## 7. Redemption join
 
-## 7. Out of scope (kept simple on purpose)
+LEFT JOIN `REDEMPTION_FLAT.member_id = MEMBER_CURRENT.member_id`, so no redemption is
+lost; `member_found` flags redemptions whose member has no profile yet. In the sample,
+both redemptions belong to Elena (223457). The join uses the member's **current**
+country; reporting by the country at redemption time would need member history (SCD2).
 
-- Agent name, state, post code and Is_Active are in the schema but absent from the files.
-- Member history (SCD2) is not kept; MEMBER_CURRENT holds the latest row only.
+## 8. Out of scope (kept simple on purpose)
+
+- Member history (SCD2): MEMBER_CURRENT holds the latest row only.
 - The local runner keeps MEMBER_CURRENT between runs in `out/member_current.pkl`.
+- Country tables are listed explicitly in the routing SQL (one pair per country).
