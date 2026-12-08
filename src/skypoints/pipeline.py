@@ -1,5 +1,6 @@
 """Run the whole pipeline over the member files in a folder."""
 
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -8,13 +9,16 @@ from .config import load_config
 from .flatfile import read_member_file
 from .redemptions import flatten, join_members, load_documents
 from .reports import column_loss, names_with_several_ids, unusual_member_ids
-from .routing import merge_current, split_by_country
+from .routing import merge_current, refresh_derived, split_by_country
 from .staging import to_staging
 from .validation import validate
 
 
 def run(input_dir: Path, out_dir: Path, redemptions_path: Path | None = None,
-        cfg: dict | None = None) -> dict:
+        cfg: dict | None = None, as_of: date | None = None) -> dict:
+    """as_of: the date Age and Stale_Member are calculated for in MEMBER_CURRENT and the
+    country tables. Defaults to the latest file's business date, so a re-run gives the
+    same answer; pass a date (e.g. today) to see the members as of that day."""
     cfg = cfg or load_config()
     key = cfg["member_key"]
     input_dir, out_dir = Path(input_dir), Path(out_dir)
@@ -49,6 +53,10 @@ def run(input_dir: Path, out_dir: Path, redemptions_path: Path | None = None,
     current = merge_current(previous, valid, key)
     current.to_pickle(current_path)
 
+    # Age and Stale_Member for every member, not only those in today's files
+    as_of = as_of or max(raw["business_date"])
+    current = refresh_derived(current, as_of)
+
     # 5. Country tables
     tables = split_by_country(current, cfg)
 
@@ -81,6 +89,7 @@ def run(input_dir: Path, out_dir: Path, redemptions_path: Path | None = None,
         "unusual_member_ids": unusual_member_ids(valid),
         "column_loss_raw_to_staging": column_loss(raw, staged),
         "members_current": len(current),
+        "as_of_date": as_of.isoformat(),
         "country_tables": {table: len(df) for table, df in tables.items()},
         "redemptions": 0 if flat is None else len(flat),
         "redemptions_rejected": 0 if rejects is None else len(rejects),

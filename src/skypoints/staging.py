@@ -2,9 +2,7 @@
 
 import pandas as pd
 
-from .dates import age_on, parse_date
-
-STALE_AFTER_DAYS = 90
+from .dates import age_on, parse_date, stale_on
 
 
 def to_staging(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
@@ -37,13 +35,9 @@ def to_staging(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
         country = rec["country"]
         row["country_code"] = aliases.get(country.upper()) if country else None
 
-        row["age"] = age_on(row["dob"], business_date) if row["dob"] else None
-        flight = row["last_flight_date"]
-        row["stale_member"] = (
-            None if flight is None
-            else "Y" if (business_date - flight).days > STALE_AFTER_DAYS
-            else "N"
-        )
+        # Staging is the record of that day, so it uses the file's business date.
+        row["age"] = age_on(row["dob"], business_date)
+        row["stale_member"] = stale_on(row["last_flight_date"], business_date)
         rows.append(row)
 
     return pd.DataFrame(rows, dtype=object)

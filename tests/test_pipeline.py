@@ -1,6 +1,7 @@
 """End-to-end runs on the sample files."""
 
 import shutil
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -86,3 +87,22 @@ def test_extra_column_loads_and_bad_header_rejects_only_its_file(tmp_path):
     assert list(summary["files_rejected"]) == ["SKYPOINTS_MEMBERS_20240117_000000.txt"]
     assert summary["rows_read"] == 6                  # 5 from the PDF file + Vikas
     assert summary["country_tables"]["TABLE_INDIA"] == 2   # Ravi + Vikas
+
+
+def test_country_tables_are_recalculated_as_of_the_requested_date(tmp_path):
+    # Ravi's latest row is from 16 Jan 2024 (flew 10 Jan 2024): stale 'N' that day.
+    default = run(SAMPLE, tmp_path / "a")
+    assert default["as_of_date"] == "2024-01-16"
+    ravi = pd.read_csv(tmp_path / "a" / "table_usa.csv", dtype=str).set_index("member_name")
+    assert ravi.loc["Ravi", "stale_member"] == "N"
+
+    # No new file for two years: the same members, viewed on 16 Jan 2026.
+    later = run(SAMPLE, tmp_path / "b", as_of=date(2026, 1, 16))
+    assert later["as_of_date"] == "2026-01-16"
+    ravi = pd.read_csv(tmp_path / "b" / "table_usa.csv", dtype=str).set_index("member_name")
+    assert (ravi.loc["Ravi", "stale_member"], ravi.loc["Ravi", "age"]) == ("Y", "40")
+
+    # Staging is the record of each day and does not change.
+    stg = pd.read_csv(tmp_path / "b" / "stg_member.csv", dtype=str)
+    day2 = stg[(stg["member_name"] == "Ravi") & (stg["business_date"] == "2024-01-16")]
+    assert day2["stale_member"].tolist() == ["N"]

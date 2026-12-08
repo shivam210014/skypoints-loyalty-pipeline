@@ -3,7 +3,7 @@ from datetime import date
 import pandas as pd
 
 from skypoints.config import load_config
-from skypoints.routing import latest_records, merge_current, split_by_country
+from skypoints.routing import latest_records, merge_current, refresh_derived, split_by_country
 
 CFG = load_config()
 DAY1 = ("SKYPOINTS_MEMBERS_20240115_000000.txt", date(2024, 1, 15))
@@ -49,3 +49,12 @@ def test_member_appears_only_in_new_country_table():
     assert tables["TABLE_INDIA"].empty
     assert set(tables) == {"TABLE_USA", "TABLE_INDIA", "TABLE_PHILIPPINES",
                            "TABLE_CANADA", "TABLE_AUSTRALIA"}
+
+
+def test_refresh_recalculates_members_missing_from_later_files():
+    ravi = {**member("223458", "USA", DAY2), "dob": date(1985, 3, 5),
+            "last_flight_date": date(2024, 1, 10), "age": 38, "stale_member": "N"}
+    two_years_later = refresh_derived(frame(ravi), date(2026, 1, 16)).iloc[0]
+    assert two_years_later["stale_member"] == "Y"      # was 'N' when loaded
+    assert two_years_later["age"] == 40                # was 38 when loaded
+    assert two_years_later["as_of_date"] == date(2026, 1, 16)
