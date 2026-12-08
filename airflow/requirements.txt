@@ -1,0 +1,4 @@
+# Installed in the Airflow environment (not needed for the local Python pipeline).
+apache-airflow>=2.9
+apache-airflow-providers-common-sql>=1.14
+apache-airflow-providers-snowflake>=5.6
