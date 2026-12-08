@@ -1,6 +1,6 @@
 # How this project evolved
 
-The solution was built in six waves. Each wave started from a problem found in the
+The solution was built in seven waves. Each wave started from a problem found in the
 previous one: a wrong assumption, a logic gap or a missing case. This page is the map
 of that history; the commit log has the detail.
 
@@ -14,12 +14,14 @@ flowchart LR
     W4["<b>Wave 4</b><br/>Logic review:<br/>5 bugs fixed<br/>commits 43–47"]
     W5["<b>Wave 5</b><br/>Schema drift:<br/>extra / missing columns<br/>commits 48–50"]
     W6["<b>Wave 6</b><br/>Time-dependent columns:<br/>Age & Stale stay correct<br/>commits 52–55"]
+    W7["<b>Wave 7</b><br/>Daily automation:<br/>Airflow DAG<br/>commits 58–61"]
 
     W1 --> W2
     W2 -- "re-read the brief:<br/>wrong input" --> W3
     W3 -- "edge-case review" --> W4
     W4 -- "what if the header<br/>changes?" --> W5
     W5 -- "what if a member stops<br/>appearing in files?" --> W6
+    W6 -- "who runs this<br/>every day?" --> W7
 ```
 
 | Wave | Problem being solved | Result | Tests at end |
@@ -30,13 +32,14 @@ flowchart LR
 | 4 | Edge cases the rules did not cover | 5 logic errors fixed in Python and SQL | 50 |
 | 5 | Files whose header changes | Extra columns load, only missing mandatory columns reject a file | 54 |
 | 6 | Age and Stale_Member go out of date when stored | One definition, as-of date per layer, live views | 58 |
+| 7 | The SQL had to be run by hand, one date at a time | Airflow DAG: per-date runs, waits for files, quality gate, retries, backfills | 71 |
 
 ```mermaid
 xychart-beta
     title "Automated tests by wave"
-    x-axis ["Wave 1", "Wave 2", "Wave 3", "Wave 4", "Wave 5", "Wave 6"]
-    y-axis "Tests" 0 --> 60
-    bar [1, 38, 45, 50, 54, 58]
+    x-axis ["Wave 1", "Wave 2", "Wave 3", "Wave 4", "Wave 5", "Wave 6", "Wave 7"]
+    y-axis "Tests" 0 --> 80
+    bar [1, 38, 45, 50, 54, 58, 71]
 ```
 
 ---
@@ -191,6 +194,34 @@ flowchart LR
 
 ---
 
+## Wave 7: Daily automation (commits 58–61)
+
+**Problem:** every daily SQL file started with a hand-edited `SET BUSINESS_DATE`, and the
+files had to be run by hand, in order. Nothing waited for files to arrive, retried a
+failure, or stopped the day when a data-quality check failed.
+
+**What was added**
+- `09_copy_raw.sql`: the daily `COPY INTO`, split out of the one-time setup in `01`.
+- `airflow/dags/skypoints_daily.py`: one run per business date (`{{ ds }}`).
+
+```mermaid
+flowchart LR
+    C[copy_raw] --> W1[wait_for_members] & W2[wait_for_redemptions]
+    W1 & W2 --> L[load_staging] --> V[validate] --> R[route_members] --> X[redemptions] --> G{dq_gate}
+    G -- all checks pass --> D[dq_report]
+    G -- any check fails --> F[run fails: retry + alert]
+```
+
+- The SQL files still run by hand in a worksheet; a small helper swaps their
+  `SET BUSINESS_DATE` line for Airflow's run date.
+- `max_active_runs=1` and `depends_on_past=True`: days run one at a time, in order, so
+  "latest record wins" always sees them in sequence.
+- Every step is idempotent, so retries and backfills are safe.
+- The DAG was loaded and its SQL rendered with real Airflow 2.10; CI tests the
+  templating, and the DAG test runs wherever Airflow is installed.
+
+---
+
 ## How AI was used
 
 AI (Claude) drafted the design, code, tests and SQL in each wave. Every wave was then
@@ -201,6 +232,8 @@ reviewed against the brief and the data, and the review is what drove the next w
 - **Wave 4** came from reviewing the rules line by line for edge cases.
 - **Wave 5** came from asking what happens when the source changes its header.
 - **Wave 6** came from asking what happens to a member who stops appearing in the files.
+- **Wave 7** came from asking who runs the pipeline every day, and what happens when a
+  step fails.
 
 Each change was run, tested and committed on its own, so the history shows both what the
 AI produced and where it was corrected.

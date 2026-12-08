@@ -66,6 +66,16 @@ Age and Stale_Member in the country tables are calculated as of the latest file'
 `--as-of 2026-01-16` shows the same members as they would look on that day.
 Each layer is written to `out/` as CSV.
 
+## Running it every day
+
+Snowflake runs the production pipeline; Airflow schedules it. The DAG
+`airflow/dags/skypoints_daily.py` runs once per business date:
+`copy_raw` → wait for both feeds → `10` → `11` → `12` → `13` → a data-quality gate that
+fails the run on any must-pass check → the full check report. Days run one at a time and
+in order, and every step is idempotent, so retries and backfills are safe. In
+production, Snowpipe would load files as they land, and the DAG transforms each
+completed day. See [airflow/README.md](airflow/README.md).
+
 ## What happens to the sample data
 
 | Day | Row | Result | Why |
@@ -90,13 +100,15 @@ Each layer is written to `out/` as CSV.
 | 4 | Flatten JSON, join to members | `13_redemptions.sql` | `redemptions.py` |
 | 5 | Data validations | `11_validate.sql`, `14_dq_checks.sql` | `validation.py`, `reports.py` |
 | 6 | Live demo | – | `python -m skypoints` |
+| – | Daily scheduling | `09_copy_raw.sql` + all of the above | `airflow/dags/skypoints_daily.py` |
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
 | `config/countries.yaml` | Feed layout, date formats, field lengths, country codes, target tables |
-| `sql/snowflake/` | DDL (`0x`) and transformations (`1x`), run in file order |
+| `sql/snowflake/` | Setup (`0x`, run once) and daily steps (`09`–`14`), run in file order |
+| `airflow/` | Daily DAG that runs the Snowflake steps per business date ([details](airflow/README.md)) |
 | `src/skypoints/` | `flatfile` → `staging` → `validation` → `routing` → `redemptions`, wired in `pipeline` |
 | `tests/` | Unit tests per module plus end-to-end tests |
 | `data/sample/` | Sample member files and redemption feed |
@@ -116,8 +128,8 @@ Each layer is written to `out/` as CSV.
 
 ## How the solution evolved
 
-Built in six waves: setup, a first full pipeline, a correction of the input format, a
-logic review, schema-drift handling and time-dependent columns. See [docs/evolution.md](docs/evolution.md) for
+Built in seven waves: setup, a first full pipeline, a correction of the input format,
+a logic review, schema-drift handling, time-dependent columns and daily automation. See [docs/evolution.md](docs/evolution.md) for
 diagrams of each wave and the problem it solved.
 
 ## How AI was used

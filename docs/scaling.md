@@ -7,6 +7,7 @@ SQL in `sql/snowflake/`, which is entirely set-based.
 |---|---|
 | **Ingestion** | Source system writes files to cloud storage. Snowpipe (auto-ingest) or a scheduled `COPY INTO` loads them; COPY runs in parallel across files and skips files already loaded. Large files are split into 100–250 MB chunks for parallelism. |
 | **Header-driven parsing** | Lines land whole in `RAW_MEMBER_LINE`; `ARRAY_POSITION` over the file's `|H|` record maps fields by name in one set-based pass. |
+| **Orchestration** | `airflow/dags/skypoints_daily.py` runs `09` → `14` per business date (`{{ ds }}`), one day at a time, with retries, a must-pass data-quality gate and failure alerts. Snowpipe loads files as they land; the DAG transforms each completed day. |
 | **Incremental processing** | Every step filters on `BUSINESS_DATE`. In production, streams on `RAW_MEMBER` / `RAW_REDEMPTION` plus tasks chain 10 → 11 → 12 → 13 → 14 so only new rows are processed. |
 | **Latest record wins** | `QUALIFY ROW_NUMBER()` dedupes the batch, then one `MERGE` updates MEMBER_CURRENT. Only members touched today are re-routed, not the whole table. |
 | **Pruning** | `MEMBER_CURRENT` and country tables are clustered by `COUNTRY_CODE`; `REDEMPTION_FLAT` by `TXN_DATE`. |
