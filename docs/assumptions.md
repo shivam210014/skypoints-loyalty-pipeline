@@ -33,7 +33,9 @@ while **Member ID** is mandatory and identifies the person. Decision:
 
 The feed has no record-update timestamp. "Latest" is therefore the **newest file**
 (names sort chronologically because they carry `YYYYMMDD_HHMMSS`), then the **later row**
-within that file. In production I would ask the source for an update timestamp or
+within that file. The order comes from the file itself, never from the time the pipeline
+runs, so replaying an old file cannot override newer data. In SQL only the file's base
+name is compared, not its stage path. In production I would ask the source for an update timestamp or
 sequence number, so a late re-sent file cannot override newer data.
 
 Demo: Ravi is in IND on 2024-01-15 and USA on 2024-01-16, so he ends up only in
@@ -66,8 +68,14 @@ Demo: Ravi is in IND on 2024-01-15 and USA on 2024-01-16, so he ends up only in
 - Mandatory: Member Name, Member ID, Enrollment Date
 - Country present and known (needed to route the member)
 - Tier in GLD / SLV / PLT; Is_Active in A / I; Post Code numeric
-- Last flight not before enrollment; DOB before enrollment; age 0–120
+- No enrollment, flight or DOB date after the business date
+- Last flight not before enrollment; DOB before enrollment; age at most 120
 - Member ID unique within a file
+- One trailing pipe on a record is tolerated; any other field-count mismatch is not
+
+Redemption feed: `redemptions` must be a list of objects; txn ID present and unique;
+partner present; miles a positive integer (`true` or `"5000"` is rejected); status in
+COMPLETED / PENDING / CANCELLED / FAILED; transaction date not after the feed date.
 
 ## 7. Redemption join
 
