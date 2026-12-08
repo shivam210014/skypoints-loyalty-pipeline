@@ -1,0 +1,59 @@
+-- =====================================================================================
+-- 14 DATA-QUALITY CHECKS, run after each load.
+-- Every query should return 0 rows (or the expected count). Orchestration fails the
+-- batch, or raises an alert, on any non-zero result.
+-- =====================================================================================
+
+SET BUSINESS_DATE = '2026-12-08';
+
+-- 1. Key-column uniqueness in MEMBER_CURRENT (expect 0 rows)
+SELECT MEMBER_NAME, COUNT(*) AS N
+FROM SKYPOINTS.CORE.MEMBER_CURRENT
+GROUP BY MEMBER_NAME HAVING COUNT(*) > 1;
+
+-- 2. No member in more than one country table (expect 0 rows)
+SELECT MEMBER_NAME, COUNT(*) AS N
+FROM (
+    SELECT MEMBER_NAME FROM SKYPOINTS.CORE.TABLE_AUSTRALIA
+    UNION ALL SELECT MEMBER_NAME FROM SKYPOINTS.CORE.TABLE_USA
+    UNION ALL SELECT MEMBER_NAME FROM SKYPOINTS.CORE.TABLE_INDIA
+)
+GROUP BY MEMBER_NAME HAVING COUNT(*) > 1;
+
+-- 3. Country tables add up to MEMBER_CURRENT (expect DIFF = 0)
+SELECT (SELECT COUNT(*) FROM SKYPOINTS.CORE.MEMBER_CURRENT)
+     - (SELECT COUNT(*) FROM SKYPOINTS.CORE.TABLE_AUSTRALIA)
+     - (SELECT COUNT(*) FROM SKYPOINTS.CORE.TABLE_USA)
+     - (SELECT COUNT(*) FROM SKYPOINTS.CORE.TABLE_INDIA) AS DIFF;
+
+-- 4. Row reconciliation for the day: raw = staging, and quarantine share (alert > 5%)
+SELECT
+    (SELECT COUNT(*) FROM SKYPOINTS.RAW.RAW_MEMBER WHERE BUSINESS_DATE = $BUSINESS_DATE) AS RAW_ROWS,
+    (SELECT COUNT(*) FROM SKYPOINTS.STAGING.STG_MEMBER WHERE BUSINESS_DATE = $BUSINESS_DATE) AS STG_ROWS,
+    (SELECT COUNT(*) FROM SKYPOINTS.STAGING.MEMBER_QUARANTINE WHERE BUSINESS_DATE = $BUSINESS_DATE) AS QUARANTINED;
+
+-- 5. Quarantine reasons for the day (to report back to the source system)
+SELECT e.value::VARCHAR AS REASON, COUNT(*) AS N
+FROM SKYPOINTS.STAGING.MEMBER_QUARANTINE q,
+     LATERAL FLATTEN(INPUT => q.DQ_ERRORS) e
+WHERE q.BUSINESS_DATE = $BUSINESS_DATE
+GROUP BY 1 ORDER BY 2 DESC;
+
+-- 6. Names found in more than one country today: real moves, or two different
+--    people sharing a name (the risk of using Member Name as the key)
+SELECT MEMBER_NAME, ARRAY_AGG(DISTINCT COUNTRY_CODE) AS COUNTRIES
+FROM SKYPOINTS.STAGING.STG_MEMBER
+WHERE BUSINESS_DATE = $BUSINESS_DATE AND ARRAY_SIZE(DQ_ERRORS) = 0
+GROUP BY MEMBER_NAME HAVING COUNT(DISTINCT COUNTRY_CODE) > 1;
+
+-- 7. Redemption checks: invalid values (expect 0 rows)
+SELECT * FROM SKYPOINTS.CORE.REDEMPTION_FLAT
+WHERE BUSINESS_DATE = $BUSINESS_DATE
+  AND (FEED_DATE IS NULL OR TXN_DATE IS NULL OR TXN_DATE > FEED_DATE
+       OR MILES_REDEEMED IS NULL OR MILES_REDEEMED <= 0
+       OR STATUS NOT IN ('COMPLETED', 'PENDING', 'CANCELLED', 'FAILED'));
+
+-- 8. Redemptions with no matching member (report; expect 0 once profiles carry IDs)
+SELECT COUNT(*) AS UNMATCHED
+FROM SKYPOINTS.CORE.V_REDEMPTION_ENRICHED
+WHERE BUSINESS_DATE = $BUSINESS_DATE AND NOT MEMBER_FOUND;
