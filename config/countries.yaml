@@ -1,0 +1,76 @@
+# Source configuration, one entry per country file.
+#
+# Every country sends a different layout, so each file is mapped onto one common member
+# layout here instead of in code. Onboarding a new country = adding an entry.
+#
+# Rules:
+#   - columns are mapped by header NAME, never by position (IND orders them differently)
+#   - each file has ONE date format; values that do not match it are quarantined,
+#     never re-guessed row by row
+#   - the country comes from the file, because no supplied file has a Country column
+
+# Business key used to identify a member across countries.
+# The spec marks Member Name as the key column, and the supplied files have no global
+# member ID (their IDs are per-file row numbers). See docs/assumptions.md.
+member_key: member_name
+
+# Values treated as missing in any column.
+null_tokens: ["", "NULL", "N/A", "NA", "null"]
+
+# Raw country codes seen in the brief, mapped to ISO 3166-1 alpha-3.
+country_aliases:
+  AU: AUS
+  AUS: AUS
+  USA: USA
+  US: USA
+  IND: IND
+  IN: IND
+  CAN: CAN
+  PHIL: PHL
+  PHL: PHL
+
+countries:
+  AUS:
+    target_table: TABLE_AUSTRALIA
+    file_pattern: "AUS*.xlsx"
+    format: xlsx
+    date_format: "%Y-%m-%d"
+    columns:
+      Unique ID: source_member_id
+      Member Name: member_name
+      Tier Type: tier_code
+      Date of Birth: dob
+      Date of Enrollment: enrollment_date
+      Date of Flight: last_flight_date
+
+  USA:
+    target_table: TABLE_USA
+    file_pattern: "USA*.csv"
+    format: csv
+    delimiter: ","
+    date_format: "%m%d%Y"
+    # Dates arrive as integers that lost their leading zero (6152022 = 06152022).
+    date_zero_pad: 8
+    columns:
+      ID: source_member_id
+      Name: member_name
+      TierCode: tier_code
+      EnrollmentDate: enrollment_date
+      FlightDate: last_flight_date
+      # No DOB column: Age is null for every USA member (DOB is optional in the spec).
+
+  IND:
+    target_table: TABLE_INDIA
+    file_pattern: "IND*.csv"
+    format: csv
+    delimiter: ","
+    # Month first: 8/13/1982 cannot be day-first.
+    date_format: "%m/%d/%Y"
+    columns:
+      ID: source_member_id
+      Name: member_name
+      DOB: dob
+      TierCode: tier_code
+      EnrollmentDate: enrollment_date
+      Individual or Corporate: member_type
+      Flight Date: last_flight_date
