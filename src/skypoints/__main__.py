@@ -23,7 +23,8 @@ def main(argv=None) -> int:
     summary = run(args.input, args.out, redemptions)
     print(json.dumps(summary, indent=2))
     print(f"Outputs written to {args.out}/")
-    return 0
+    # Non-zero exit when rows were quarantined, so a scheduler can alert on it.
+    return 2 if summary["rows_quarantined"] else 0
 
 
 if __name__ == "__main__":

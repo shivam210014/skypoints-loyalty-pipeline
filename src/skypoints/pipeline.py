@@ -7,6 +7,7 @@ import pandas as pd
 from .config import load_config
 from .flatfile import read_member_file
 from .redemptions import flatten, join_members, load_documents
+from .reports import column_loss, names_with_several_ids, unusual_member_ids
 from .routing import merge_current, split_by_country
 from .staging import to_staging
 from .validation import validate
@@ -67,6 +68,10 @@ def run(input_dir: Path, out_dir: Path, redemptions_path: Path | None = None,
         "rows_read": len(raw),
         "rows_valid": len(valid),
         "rows_quarantined": len(quarantine),
+        "quarantine_reasons": quarantine["errors"].value_counts().to_dict(),
+        "names_with_several_ids": names_with_several_ids(valid),
+        "unusual_member_ids": unusual_member_ids(valid),
+        "column_loss_raw_to_staging": column_loss(raw, staged),
         "members_current": len(current),
         "country_tables": {table: len(df) for table, df in tables.items()},
         "redemptions": 0 if flat is None else len(flat),

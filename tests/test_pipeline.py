@@ -30,6 +30,8 @@ def test_pdf_sample_routes_one_member_per_country(tmp_path):
         "TABLE_CANADA": 1, "TABLE_AUSTRALIA": 1,
     }
     assert summary["file_issues"] == {PDF_FILE: ["HEADER_MISSING_COLUMNS:post_code"]}
+    assert summary["unusual_member_ids"] == ["22345", "2256"]
+    assert summary["column_loss_raw_to_staging"] == {}
     assert summary["redemptions"] == 2
     assert summary["redemptions_unmatched"] == 0          # both belong to Elena
 
