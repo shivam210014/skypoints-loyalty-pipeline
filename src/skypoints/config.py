@@ -1,27 +1,23 @@
 """Load and check config/countries.yaml."""
 
-from fnmatch import fnmatch
 from pathlib import Path
 
 import yaml
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "countries.yaml"
-REQUIRED_KEYS = ("target_table", "file_pattern", "format", "date_format", "columns")
+REQUIRED_TOP_LEVEL = ("member_key", "null_tokens", "country_aliases", "countries", "feed")
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> dict:
     with open(path) as f:
         cfg = yaml.safe_load(f)
+    missing = [key for key in REQUIRED_TOP_LEVEL if key not in cfg]
+    if missing:
+        raise ValueError(f"Config is missing keys: {missing}")
     for code, country in cfg["countries"].items():
-        missing = [key for key in REQUIRED_KEYS if key not in country]
-        if missing:
-            raise ValueError(f"Country {code} is missing config keys: {missing}")
+        if "target_table" not in country:
+            raise ValueError(f"Country {code} has no target_table")
+    unmapped = set(cfg["country_aliases"].values()) - set(cfg["countries"])
+    if unmapped:
+        raise ValueError(f"Aliases point to countries with no target table: {unmapped}")
     return cfg
-
-
-def country_for_file(path: Path, cfg: dict) -> str | None:
-    """Return the country whose file_pattern matches the file name, if any."""
-    for code, country in cfg["countries"].items():
-        if fnmatch(Path(path).name, country["file_pattern"]):
-            return code
-    return None

@@ -1,28 +1,21 @@
-# Source configuration, one entry per country file.
+# SkyPoints pipeline configuration.
 #
-# Every country sends a different layout, so each file is mapped onto one common member
-# layout here instead of in code. Onboarding a new country = adding an entry.
-#
-# Rules:
-#   - columns are mapped by header NAME, never by position (IND orders them differently)
-#   - each file has ONE date format; values that do not match it are quarantined,
-#     never re-guessed row by row
-#   - the country comes from the file, because no supplied file has a Country column
-#   - all three files are .xlsx. A cell Excel already stores as a real date is used as-is;
-#     date_format applies only to cells that arrive as text or numbers
+# The source system sends ONE pipe-delimited member file a day that carries every
+# country (see `feed` below). Members are split into country tables on the file's
+# Country column. Adding a country = adding an alias and a target table here.
 
-# Business key used to identify a member across countries.
-# The spec marks Member Name as the key column, and the supplied files have no global
-# member ID (their IDs are per-file row numbers). See docs/assumptions.md.
-member_key: member_name
+# Business key used to identify a member. The spec marks Member Name as its key column,
+# but names are not unique; Member_Id is mandatory and identifies the person, so it is
+# used for latest-record-wins and the redemption join. Member Name uniqueness is still
+# reported. See docs/assumptions.md.
+member_key: member_id
 
-# Values treated as missing in any column.
+# Values treated as missing in any field.
 null_tokens: ["", "NULL", "N/A", "NA", "null"]
 
-# Raw country codes seen in the brief, mapped to ISO 3166-1 alpha-3.
+# Raw country codes seen in the feed -> ISO 3166-1 alpha-3.
+# The sample mixes ISO-3 (USA, IND, CAN), ISO-2 (AU) and a non-standard code (PHIL).
 country_aliases:
-  AU: AUS
-  AUS: AUS
   USA: USA
   US: USA
   IND: IND
@@ -30,50 +23,23 @@ country_aliases:
   CAN: CAN
   PHIL: PHL
   PHL: PHL
+  PH: PHL
+  AU: AUS
+  AUS: AUS
 
+# One target table per country (deliverable: "All members related to India will go to
+# Table_India, and so on for each country").
 countries:
-  AUS:
-    target_table: TABLE_AUSTRALIA
-    file_pattern: "AUS*.xlsx"
-    format: xlsx
-    date_format: "%Y-%m-%d"
-    columns:
-      Unique ID: source_member_id
-      Member Name: member_name
-      Tier Type: tier_code
-      Date of Birth: dob
-      Date of Enrollment: enrollment_date
-      Date of Flight: last_flight_date
-
   USA:
     target_table: TABLE_USA
-    file_pattern: "USA*.xlsx"
-    format: xlsx
-    date_format: "%m%d%Y"
-    # Dates arrive as integers that lost their leading zero (6152022 = 06152022).
-    date_zero_pad: 8
-    columns:
-      ID: source_member_id
-      Name: member_name
-      TierCode: tier_code
-      EnrollmentDate: enrollment_date
-      FlightDate: last_flight_date
-      # No DOB column: Age is null for every USA member (DOB is optional in the spec).
-
   IND:
     target_table: TABLE_INDIA
-    file_pattern: "IND*.xlsx"
-    format: xlsx
-    # Month first: 8/13/1982 cannot be day-first.
-    date_format: "%m/%d/%Y"
-    columns:
-      ID: source_member_id
-      Name: member_name
-      DOB: dob
-      TierCode: tier_code
-      EnrollmentDate: enrollment_date
-      Individual or Corporate: member_type
-      Flight Date: last_flight_date
+  PHL:
+    target_table: TABLE_PHILIPPINES
+  CAN:
+    target_table: TABLE_CANADA
+  AUS:
+    target_table: TABLE_AUSTRALIA
 
 # -------------------------------------------------------------------------------------
 # The source system's daily member feed, as defined in the PDF design document.

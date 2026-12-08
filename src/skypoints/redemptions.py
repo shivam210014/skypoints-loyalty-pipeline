@@ -65,15 +65,13 @@ def flatten(documents: list[dict]):
 
 
 def join_members(flat: pd.DataFrame, current: pd.DataFrame) -> pd.DataFrame:
-    """LEFT JOIN redemptions to members on member_id = source_member_id.
+    """LEFT JOIN redemptions to MEMBER_CURRENT on member_id.
 
-    Every redemption is kept; member_found flags the ones with no profile. Member IDs
-    that are not unique among current members (e.g. per-file row numbers 1, 2, 3) are
-    left out of the lookup, so one redemption can never match two people.
+    Every redemption is kept; member_found flags the ones whose member has no profile
+    yet (e.g. the profile arrives in a later file). MEMBER_CURRENT holds one row per
+    member_id, so a redemption can never match two members.
     """
-    lookup = current[["source_member_id", "member_name", "country_code", "tier_code"]]
-    lookup = lookup.dropna(subset=["source_member_id"])
-    lookup = lookup.drop_duplicates(subset=["source_member_id"], keep=False)
-    joined = flat.merge(lookup, how="left", left_on="member_id", right_on="source_member_id")
+    lookup = current[["member_id", "member_name", "country_code", "tier_code"]]
+    joined = flat.merge(lookup, how="left", on="member_id")
     joined["member_found"] = joined["member_name"].notna()
-    return joined.drop(columns="source_member_id")
+    return joined

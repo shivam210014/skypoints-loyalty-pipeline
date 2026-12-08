@@ -6,44 +6,51 @@ from skypoints.config import load_config
 from skypoints.staging import to_staging
 
 CFG = load_config()
-BUSINESS_DATE = date(2026, 12, 8)
+BUSINESS_DATE = date(2024, 1, 15)
 
 
 def raw_row(**overrides):
     row = {
-        "source_file": "IND.xlsx", "source_row": 2, "country_code": "IND",
-        "source_member_id": "1", "member_name": "Vikas", "tier_code": "slv",
-        "dob": "12/1/1998", "enrollment_date": "1/1/2022",
-        "last_flight_date": "6/15/2022", "member_type": "I",
+        "source_file": "SKYPOINTS_MEMBERS_20240115_000000.txt", "source_row": 2,
+        "business_date": BUSINESS_DATE, "member_name": "Elena", "member_id": "223457",
+        "enrollment_date": "20101012", "last_flight_date": "20121013", "tier_code": "gld",
+        "agent_name": "Sam", "state": "CA", "country": "USA", "post_code": None,
+        "dob": "03051985", "is_active": "a", "errors": [],
     }
     row.update(overrides)
     return row
 
 
 def stage(**overrides):
-    return to_staging(pd.DataFrame([raw_row(**overrides)]), CFG, BUSINESS_DATE).iloc[0]
+    return to_staging(pd.DataFrame([raw_row(**overrides)], dtype=object), CFG).iloc[0]
 
 
 def test_types_dates_and_derives_age():
     row = stage()
-    assert row["dob"] == date(1998, 12, 1)
-    assert row["age"] == 28
-    assert row["tier_code"] == "SLV"
+    assert row["dob"] == date(1985, 3, 5)
+    assert row["enrollment_date"] == date(2010, 10, 12)
+    assert row["age"] == 38
+    assert row["tier_code"] == "GLD" and row["is_active"] == "A"
     assert row["errors"] == []
 
 
+def test_country_codes_are_mapped_to_iso3():
+    assert stage(country="AU")["country_code"] == "AUS"
+    assert stage(country="PHIL")["country_code"] == "PHL"
+    assert stage(country="XYZ")["country_code"] is None
+
+
 def test_stale_flag_boundary_is_strictly_more_than_90_days():
-    assert stage(last_flight_date="9/9/2026")["stale_member"] == "N"   # exactly 90 days
-    assert stage(last_flight_date="9/8/2026")["stale_member"] == "Y"   # 91 days
+    assert stage(last_flight_date="20231017")["stale_member"] == "N"   # exactly 90 days
+    assert stage(last_flight_date="20231016")["stale_member"] == "Y"   # 91 days
 
 
 def test_missing_dob_and_flight_give_null_age_and_flag():
     row = stage(dob=None, last_flight_date=None)
-    assert row["age"] is None
-    assert row["stale_member"] is None
+    assert row["age"] is None and row["stale_member"] is None
 
 
-def test_invalid_date_is_recorded_not_raised():
-    row = stage(enrollment_date="13/13/2021")
-    assert row["enrollment_date"] is None
-    assert row["errors"] == ["INVALID_DATE:enrollment_date=13/13/2021"]
+def test_truncated_dob_is_recorded_not_raised():
+    row = stage(dob="3051985")
+    assert row["dob"] is None
+    assert row["errors"] == ["INVALID_DATE:dob=3051985"]

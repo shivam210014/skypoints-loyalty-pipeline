@@ -1,25 +1,22 @@
-"""Parse source dates with each country's single, fixed format."""
+"""Parse source dates with one fixed format per column."""
 
 from datetime import date, datetime
 
+DATE_DIGITS = 8  # every date in the spec is 8 characters (YYYYMMDD / MMDDYYYY)
 
-def parse_date(value, fmt: str, zero_pad: int | None = None) -> date | None:
+
+def parse_date(value: str | None, fmt: str) -> date | None:
     """Return a date, None for a missing value, or raise ValueError if invalid.
 
-    - A cell Excel already stores as a date is used as-is.
-    - Otherwise the value must match `fmt`. Numeric values are left-padded with zeros
-      to `zero_pad` digits first (USA: 6152022 -> 06152022).
-    - The format is never guessed: a value that does not match is an error.
+    The value must be exactly 8 digits. This catches the defect in the sample staging
+    table, where DOB 03051985 lost its leading zero and became 3051985.
+    The format is never guessed: a value that does not match it is an error.
     """
     if value is None:
         return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
     text = str(value).strip()
-    if zero_pad and text.isdigit():
-        text = text.zfill(zero_pad)
+    if len(text) != DATE_DIGITS or not text.isdigit():
+        raise ValueError(f"expected {DATE_DIGITS} digits, got {text!r}")
     return datetime.strptime(text, fmt).date()
 
 

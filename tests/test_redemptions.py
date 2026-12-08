@@ -42,23 +42,12 @@ def test_rejects_bad_and_duplicate_transactions():
     ]
 
 
-def test_left_join_keeps_unmatched_and_skips_ambiguous_ids():
-    flat, _ = flatten([DOC, {**DOC, "member_id": "1", "redemptions": [
+def test_left_join_matches_members_and_keeps_unmatched():
+    flat, _ = flatten([DOC, {**DOC, "member_id": "999999", "redemptions": [
         {**DOC["redemptions"][0], "txn_id": "RX3"}]}])
-    current = pd.DataFrame([
-        {"source_member_id": "1", "member_name": "Sam", "country_code": "USA", "tier_code": "PLT"},
-        {"source_member_id": "1", "member_name": "Mike", "country_code": "AUS",
-         "tier_code": "PLT"},
-    ])
-    joined = join_members(flat, current)
-    assert len(joined) == 3                       # nothing dropped, nothing duplicated
-    assert not joined["member_found"].any()       # 223457 unknown, "1" is ambiguous
-
-
-def test_join_matches_a_unique_member_id():
-    flat, _ = flatten([DOC])
-    current = pd.DataFrame([{"source_member_id": "223457", "member_name": "Elena",
+    current = pd.DataFrame([{"member_id": "223457", "member_name": "Elena",
                              "country_code": "USA", "tier_code": "GLD"}])
     joined = join_members(flat, current)
-    assert joined["member_found"].all()
-    assert joined["member_name"].unique().tolist() == ["Elena"]
+    assert len(joined) == 3                                   # nothing dropped
+    assert joined["member_found"].tolist() == [True, True, False]
+    assert joined["member_name"].tolist()[:2] == ["Elena", "Elena"]

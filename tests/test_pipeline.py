@@ -1,6 +1,6 @@
-"""End-to-end run on the sample files."""
+"""End-to-end runs on the sample files."""
 
-from datetime import date
+import shutil
 from pathlib import Path
 
 import pandas as pd
@@ -8,29 +8,41 @@ import pandas as pd
 from skypoints.pipeline import run
 
 SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample"
-BUSINESS_DATE = date(2026, 12, 8)
+PDF_FILE = "SKYPOINTS_MEMBERS_20240115_000000.txt"
 
 
-def test_end_to_end_on_sample_files(tmp_path):
-    summary = run(SAMPLE, BUSINESS_DATE, tmp_path, SAMPLE / "redemptions.json")
+def pdf_only(tmp_path):
+    folder = tmp_path / "in"
+    folder.mkdir()
+    shutil.copy(SAMPLE / PDF_FILE, folder)
+    shutil.copy(SAMPLE / "redemptions.json", folder)
+    return folder
 
-    assert summary["rows_read"] == 9
-    assert summary["rows_quarantined"] == 1          # Jonnathan, month 13
-    assert summary["members_current"] == 7           # Mike's USA row replaced
+
+def test_pdf_sample_routes_one_member_per_country(tmp_path):
+    folder = pdf_only(tmp_path)
+    summary = run(folder, tmp_path / "out", folder / "redemptions.json")
+
+    assert summary["rows_read"] == 5
+    assert summary["rows_quarantined"] == 0
     assert summary["country_tables"] == {
-        "TABLE_AUSTRALIA": 2, "TABLE_USA": 2, "TABLE_INDIA": 3,
+        "TABLE_USA": 1, "TABLE_INDIA": 1, "TABLE_PHILIPPINES": 1,
+        "TABLE_CANADA": 1, "TABLE_AUSTRALIA": 1,
     }
-    assert summary["names_in_several_countries"] == ["Mike"]
+    assert summary["file_issues"] == {PDF_FILE: ["HEADER_MISSING_COLUMNS:post_code"]}
     assert summary["redemptions"] == 2
-    assert summary["redemptions_unmatched"] == 2     # no profile carries ID 223457
+    assert summary["redemptions_unmatched"] == 0          # both belong to Elena
 
-    aus = pd.read_csv(tmp_path / "table_australia.csv")
-    assert sorted(aus["member_name"]) == ["Cristina", "Mike"]
-    quarantine = pd.read_csv(tmp_path / "member_quarantine.csv")
-    assert quarantine["errors"].tolist() == ["INVALID_DATE:enrollment_date=2021-13-13"]
+    aus = pd.read_csv(tmp_path / "out" / "table_australia.csv", dtype=str)
+    assert aus[["member_name", "country", "country_code"]].values.tolist() == \
+        [["Jacob", "AU", "AUS"]]
+    stg = pd.read_csv(tmp_path / "out" / "stg_member.csv", dtype=str)
+    assert stg["age"].unique().tolist() == ["38"]
+    assert stg["agent_name"].tolist() == ["Sam"] * 5      # not lost, unlike the PDF staging
 
 
-def test_rerunning_the_same_day_changes_nothing(tmp_path):
-    first = run(SAMPLE, BUSINESS_DATE, tmp_path)
-    second = run(SAMPLE, BUSINESS_DATE, tmp_path)
+def test_rerunning_the_same_files_changes_nothing(tmp_path):
+    folder = pdf_only(tmp_path)
+    first = run(folder, tmp_path / "out")
+    second = run(folder, tmp_path / "out")
     assert first == second

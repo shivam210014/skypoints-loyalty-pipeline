@@ -2,9 +2,8 @@
 
 import pandas as pd
 
-MANDATORY = ["member_name", "enrollment_date"]
+MANDATORY = ["member_name", "member_id", "enrollment_date"]
 VALID_TIERS = {"GLD", "SLV", "PLT"}
-VALID_MEMBER_TYPES = {"I", "C"}
 MAX_AGE = 120
 
 
@@ -16,10 +15,12 @@ def row_errors(row: dict) -> list[str]:
         if row[col] is None and not already_invalid:
             errors.append(f"MISSING_MANDATORY:{col}")
 
+    if row["country"] is not None and row["country_code"] is None:
+        errors.append(f"UNKNOWN_COUNTRY:{row['country']}")
+    if row["country"] is None:
+        errors.append("MISSING_COUNTRY")      # optional in the spec, but needed to route
     if row["tier_code"] is not None and row["tier_code"] not in VALID_TIERS:
         errors.append(f"INVALID_TIER:{row['tier_code']}")
-    if row["member_type"] is not None and row["member_type"] not in VALID_MEMBER_TYPES:
-        errors.append(f"INVALID_MEMBER_TYPE:{row['member_type']}")
 
     enrolled, flight, dob = row["enrollment_date"], row["last_flight_date"], row["dob"]
     if enrolled and flight and flight < enrolled:
@@ -31,7 +32,7 @@ def row_errors(row: dict) -> list[str]:
     return errors
 
 
-def validate(staged: pd.DataFrame, key: str = "member_name"):
+def validate(staged: pd.DataFrame, key: str = "member_id"):
     """Split staged rows into (valid, quarantine)."""
     staged = staged.copy()
     staged["errors"] = [row_errors(r) for r in staged.to_dict("records")]
@@ -46,10 +47,3 @@ def validate(staged: pd.DataFrame, key: str = "member_name"):
     quarantine = staged[bad].reset_index(drop=True)
     quarantine["errors"] = quarantine["errors"].map("; ".join)
     return valid, quarantine
-
-
-def names_in_several_countries(valid: pd.DataFrame, key: str = "member_name") -> pd.DataFrame:
-    """Report keys seen in more than one country (moves, or two people sharing a name)."""
-    counts = valid.groupby(key)["country_code"].agg(lambda s: sorted(set(s)))
-    multi = counts[counts.map(len) > 1]
-    return multi.rename("countries").reset_index()
