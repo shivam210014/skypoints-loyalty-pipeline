@@ -22,8 +22,8 @@ JSON feed     ─► RAW_REDEMPTION (VARIANT) ─► REDEMPTION_FLAT (one row pe
 
 - **Snowflake SQL** (`sql/snowflake/`) is the production path: `COPY INTO`, `LATERAL FLATTEN`,
   `MERGE` + `QUALIFY`, streams and tasks.
-- **Python + DuckDB** (`src/skypoints/`, `sql/duckdb/`) runs the same logic locally so the
-  pipeline can be demoed and tested without a Snowflake account.
+- **Python + pandas** (`src/skypoints/`) runs the same rules locally so the pipeline can be
+  demoed and tested without a Snowflake account.
 
 ## Repository layout
 
@@ -31,7 +31,6 @@ JSON feed     ─► RAW_REDEMPTION (VARIANT) ─► REDEMPTION_FLAT (one row pe
 |---|---|
 | `config/` | Per-country source configs (file type, column mapping, date format) |
 | `sql/snowflake/` | Snowflake DDL and transformations (the deliverable) |
-| `sql/duckdb/` | Local equivalents used by the demo and tests |
 | `src/skypoints/` | Python pipeline: readers, validation, orchestration |
 | `tests/` | pytest suite and fixtures |
 | `docs/` | Assumptions and design decisions |
