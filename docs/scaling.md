@@ -6,7 +6,7 @@ SQL in `sql/snowflake/`, which is entirely set-based.
 | Concern | Approach |
 |---|---|
 | **Ingestion** | Source system writes files to cloud storage. Snowpipe (auto-ingest) or a scheduled `COPY INTO` loads them; COPY runs in parallel across files and skips files already loaded. Large files are split into 100–250 MB chunks for parallelism. |
-| **Excel** | `COPY INTO` cannot read .xlsx, so the landing job converts workbooks to CSV/Parquet. At this volume the source should send CSV/Parquet directly. |
+| **Header-driven parsing** | Lines land whole in `RAW_MEMBER_LINE`; `ARRAY_POSITION` over the file's `|H|` record maps fields by name in one set-based pass. |
 | **Incremental processing** | Every step filters on `BUSINESS_DATE`. In production, streams on `RAW_MEMBER` / `RAW_REDEMPTION` plus tasks chain 10 → 11 → 12 → 13 → 14 so only new rows are processed. |
 | **Latest record wins** | `QUALIFY ROW_NUMBER()` dedupes the batch, then one `MERGE` updates MEMBER_CURRENT. Only members touched today are re-routed, not the whole table. |
 | **Pruning** | `MEMBER_CURRENT` and country tables are clustered by `COUNTRY_CODE`; `REDEMPTION_FLAT` by `TXN_DATE`. |

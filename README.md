@@ -4,20 +4,23 @@
 
 Data pipeline for the SkyPoints airline loyalty program (Incubyte Data Engineer assessment).
 
-It loads per-country member files and a partner-airline JSON redemption feed, validates
-them, derives `Age` and `Stale_Member`, and routes each member to a country table using
+The source system sends one pipe-delimited member file a day for all countries, plus a
+JSON feed of partner-airline redemptions. The pipeline validates the members, derives
+`Age` and `Stale_Member`, and routes each member to their country's table, with
 **latest record wins** when a member moves country.
 
 ## Architecture
 
 ```
-country files ─► RAW_MEMBER (all text + file lineage)
-              ─► STG_MEMBER (typed, Age, Stale_Member) ─► MEMBER_QUARANTINE (row + reasons)
-              ─► MEMBER_CURRENT (MERGE, latest record wins)
-              ─► TABLE_AUSTRALIA / TABLE_USA / TABLE_INDIA
+SKYPOINTS_MEMBERS_<YYYYMMDD>_<HHMMSS>.txt
+   ─► RAW_MEMBER_LINE (every line as received)
+   ─► RAW_MEMBER      (fields split by header name, all text)
+   ─► STG_MEMBER      (typed, Age, Stale_Member, ISO-3 country) ─► MEMBER_QUARANTINE
+   ─► MEMBER_CURRENT  (one row per Member_Id, latest record wins)
+   ─► TABLE_USA / TABLE_INDIA / TABLE_PHILIPPINES / TABLE_CANADA / TABLE_AUSTRALIA
 
-JSON feed     ─► RAW_REDEMPTION (VARIANT) ─► REDEMPTION_FLAT (one row per txn)
-                                              └─ LEFT JOIN MEMBER_CURRENT
+redemptions.json ─► RAW_REDEMPTION (VARIANT) ─► REDEMPTION_FLAT (one row per txn)
+                                                 └─ LEFT JOIN MEMBER_CURRENT ON member_id
 ```
 
 - **Snowflake SQL** (`sql/snowflake/`) is the production path.
@@ -32,76 +35,84 @@ Requires Python 3.11+.
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 
-pytest                                         # run the tests
-python -m skypoints --input data/sample --date 2026-12-08
+pytest                                   # run the tests
+python -m skypoints --input data/sample  # run both sample days
 ```
 
-Output on the sample files:
+`data/sample/` holds the PDF's sample file (2024-01-15), a day-2 file (2024-01-16) and
+the PDF's redemption feed. Output (abridged):
 
 ```json
 {
-  "rows_read": 9,
-  "rows_valid": 8,
-  "rows_quarantined": 1,
-  "members_current": 7,
-  "country_tables": { "TABLE_AUSTRALIA": 2, "TABLE_USA": 2, "TABLE_INDIA": 3 },
-  "names_in_several_countries": ["Mike"],
+  "rows_read": 10,
+  "rows_quarantined": 4,
+  "quarantine_reasons": {
+    "MISSING_MANDATORY:member_id": 1,
+    "INVALID_DATE:enrollment_date=20241301": 1,
+    "UNKNOWN_COUNTRY:XYZ": 1,
+    "INVALID_DATE:dob=3051985": 1
+  },
+  "unusual_member_ids": ["22345", "2256"],
+  "members_current": 5,
+  "country_tables": { "TABLE_USA": 2, "TABLE_INDIA": 0, "TABLE_PHILIPPINES": 1,
+                      "TABLE_CANADA": 1, "TABLE_AUSTRALIA": 1 },
   "redemptions": 2,
-  "redemptions_rejected": 0,
-  "redemptions_unmatched": 2
+  "redemptions_unmatched": 0
 }
 ```
 
-Each layer is written to `out/` as CSV: `raw_member`, `stg_member`, `member_quarantine`,
-`member_current`, one file per country table, `redemption_flat`, and the reports.
-
-To use the real files, put `AUS.xlsx`, `USA.xlsx` and `IND.xlsx` (and optionally
-`redemptions.json`) in a folder and pass it with `--input`.
+The command exits with code **2** when rows are quarantined, so a scheduler can alert.
+Each layer is written to `out/` as CSV.
 
 ## What happens to the sample data
 
-| Member | Result | Why |
-|---|---|---|
-| Jonnathan (AUS) | quarantined | enrollment date `2021-13-13` has month 13 |
-| Mike (USA + AUS) | `TABLE_AUSTRALIA` only | same name in two countries; the AUS row has the later flight |
-| USA members | Age is null | USA file has no DOB column |
-| Everyone | `Stale_Member = Y` | all last flights are in 2021–2022 |
-| Redemptions | unmatched | feed member `223457` is not in any file |
+| Day | Row | Result | Why |
+|---|---|---|---|
+| 1 | Elena, Ravi, Mateo, Nora, Jacob | one per country table | `AU` → AUS, `PHIL` → PHL |
+| 1 | Nora 22345, Jacob 2256 | loaded, reported | unusual member ID length |
+| 1 | whole file | reported | header has no Post_Code |
+| 2 | Ravi | moves IND → `TABLE_USA` | newer file wins |
+| 2 | Priya | quarantined | Member ID missing |
+| 2 | Amit | quarantined | enrollment date `20241301` (month 13) |
+| 2 | Liam | quarantined | unknown country `XYZ` |
+| 2 | Chloe | quarantined | DOB `3051985` lost its leading zero |
+| – | RX10091, RX10092 | joined to Elena | member_id 223457 |
 
 ## Deliverables map
 
 | # | Deliverable | Snowflake | Python |
 |---|---|---|---|
 | 1 | DDL: raw, staging, country tables | `01_raw.sql` – `04_redemption_tables.sql` | – |
-| 2 | Staging with Age, Stale_Member | `10_load_staging.sql` | `staging.py` |
+| 2 | Staging with Age, Stale_Member | `10_load_staging.sql` | `flatfile.py`, `staging.py` |
 | 3 | Split by country, latest record wins | `12_route_members.sql` | `routing.py` |
 | 4 | Flatten JSON, join to members | `13_redemptions.sql` | `redemptions.py` |
-| 5 | Data validations | `11_validate.sql`, `14_dq_checks.sql` | `validation.py` |
+| 5 | Data validations | `11_validate.sql`, `14_dq_checks.sql` | `validation.py`, `reports.py` |
 | 6 | Live demo | – | `python -m skypoints` |
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `config/countries.yaml` | Per-country file type, column mapping and date format |
+| `config/countries.yaml` | Feed layout, date formats, field lengths, country codes, target tables |
 | `sql/snowflake/` | DDL (`0x`) and transformations (`1x`), run in file order |
-| `src/skypoints/` | `readers` → `staging` → `validation` → `routing` → `redemptions`, wired in `pipeline` |
-| `tests/` | Unit tests per module plus an end-to-end test |
-| `data/sample/` | Sample inputs, rebuilt by `scripts/make_sample_data.py` |
+| `src/skypoints/` | `flatfile` → `staging` → `validation` → `routing` → `redemptions`, wired in `pipeline` |
+| `tests/` | Unit tests per module plus end-to-end tests |
+| `data/sample/` | Sample member files and redemption feed |
 | `docs/` | [Assumptions](docs/assumptions.md) and [scaling notes](docs/scaling.md) |
 
 ## Key decisions
 
-- **Everything lands as text first**, so no value is lost in conversion.
-- **One date format per country**, never guessed per row.
-- **Member Name is the key**, as the spec says, because the files have no global ID. It is
-  configurable, and names in several countries are reported. See
-  [assumptions](docs/assumptions.md#2-member-key).
-- **Age and Stale_Member use the business date**, so re-runs are reproducible.
+- **Everything lands as text first**, so no value is lost in conversion (`03051985`).
+- **Fields are mapped by header name**, so the header without Post_Code still loads.
+- **Member ID is the key**: the spec marks Member Name, but names repeat. Name
+  uniqueness is still reported. See [assumptions](docs/assumptions.md#2-member-key).
+- **Latest = newest file, then later row**, because the feed has no update timestamp.
+- **Age and Stale_Member use the business date** from the file name, so re-runs match.
 - **Bad rows are quarantined with reasons**, never silently dropped.
 
 ## How AI was used
 
-AI (Claude) was used to analyse the brief and sample files, propose the design, and draft
-code and tests. Each step was reviewed, run and committed separately; the tests and the
-end-to-end run on the sample files are the check on correctness.
+AI (Claude) was used to analyse the brief, propose the design, and draft code and
+tests. Each step was reviewed, run and committed separately. One example of reviewing
+its output: the first version read per-country Excel files; re-checking against the
+brief showed the input is the single flat file, and the history shows that correction.
